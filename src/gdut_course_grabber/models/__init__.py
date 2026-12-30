@@ -1,3 +1,4 @@
+# 课序 · Modified 2026-12-31 from GDUTMeow/gdut-course-grabber v3.5.1
 """
 提供数据类型。
 """
@@ -5,7 +6,7 @@
 from datetime import datetime, timedelta, timezone
 from enum import IntEnum
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_core import PydanticCustomError
 
 
@@ -127,12 +128,12 @@ class Account(BaseModel):
     帐户。
     """
 
-    username: str
+    username: str = Field(min_length=1, max_length=64)
     """
-    用户名。 
+    用户名。
     """
 
-    password: str
+    password: SecretStr = Field(min_length=1, max_length=256)
     """
     密码。
     """
@@ -143,7 +144,7 @@ class GrabberConfig(BaseModel):
     抢课工具配置。
     """
 
-    delay: timedelta = timedelta(seconds=0.5)
+    delay: timedelta = timedelta(seconds=3)
     """
     抢课任务间延迟时间。
     """
@@ -185,7 +186,7 @@ class GrabberTask(BaseModel):
     抢课任务。
     """
 
-    username: str
+    username: str = Field(min_length=1, max_length=64)
     """
     用于执行抢课操作的帐户用户名。
     """

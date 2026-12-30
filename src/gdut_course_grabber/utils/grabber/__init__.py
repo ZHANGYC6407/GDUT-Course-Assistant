@@ -1,12 +1,11 @@
+# 课序 · Modified 2026-12-31 from GDUTMeow/gdut-course-grabber v3.5.1
 """
 提供 Grabber (抢课工具) 相关的实用工具。
 """
 
-import os
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from pydantic import TypeAdapter
 
 from gdut_course_grabber.core.grabber import Grabber
 from gdut_course_grabber.models import GrabberTask
@@ -29,13 +28,12 @@ class GrabberTaskManager:
     """
     抢课任务管理器。
 
-    提供抢课任务的托管及持久化支持。
+    提供抢课任务的进程内管理。
     """
 
     _grabbers: dict[int, GrabberEntry]
     _next_id: int
 
-    path: str | os.PathLike[str]
     accounts: AccountHub
 
     @property
@@ -46,47 +44,10 @@ class GrabberTaskManager:
 
         return MappingProxyType(self._grabbers)
 
-    def __init__(self, path: str | os.PathLike[str], accounts: AccountHub) -> None:
-        """
-        初始化 `GrabberTaskManager`。
-
-        Args:
-            path (str): 抢课任务持久化路径。
-        """
-
+    def __init__(self, accounts: AccountHub) -> None:
         self._grabbers = {}
         self._next_id = 0
-        self.path = path
         self.accounts = accounts
-
-        self._load_tasks()
-
-    def _load_tasks(self) -> None:
-        """
-        从文件载入抢课任务。
-        """
-
-        if not os.path.exists(self.path):
-            return
-
-        with open(self.path, "rb") as fp:
-            json = fp.read()
-
-        tasks = TypeAdapter(list[GrabberTask]).validate_json(json)
-
-        for task in tasks:
-            self.add_task(task)
-
-    def _save_tasks(self) -> None:
-        """
-        持久化抢课任务至文件。
-        """
-
-        tasks = [grabber.task for grabber in self._grabbers.values()]
-        json = TypeAdapter(list[GrabberTask]).dump_json(tasks)
-
-        with open(self.path, "wb") as fp:
-            fp.write(json)
 
     def _create_grabber(self, task: GrabberTask) -> Grabber:
         """
@@ -112,7 +73,6 @@ class GrabberTaskManager:
         """
 
         self._grabbers[id].task = task
-        self._save_tasks()
 
         await self.reset_task(id)
 
@@ -127,7 +87,6 @@ class GrabberTaskManager:
         await self._grabbers[id].conductor.cancel()
 
         del self._grabbers[id]
-        self._save_tasks()
 
     async def reset_task(self, id: int) -> None:
         """
@@ -158,7 +117,6 @@ class GrabberTaskManager:
 
         id = self._next_id
         self._grabbers[id] = entry
-        self._save_tasks()
 
         self._next_id += 1
 

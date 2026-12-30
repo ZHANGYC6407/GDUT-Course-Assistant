@@ -1,76 +1,78 @@
-"""
-GDUTCourseGrabber 应用。
-"""
-
-import contextlib
+# 课序 · Modified 2026-12-31 from GDUTMeow/gdut-course-grabber v3.5.1
+"""Keep the local helper private to this computer."""
 import logging
 import socket
+import threading
 import webbrowser
-from dataclasses import dataclass
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from gdut_course_grabber import api
 from gdut_course_grabber.context.path import static_path
 
-
-@dataclass(frozen=True, kw_only=True)
-class Config:
-    publish: bool = False
-    port: int = 0
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
 
-logger = logging.getLogger(__name__)
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    if request.url.path.startswith("/api"):
+        # The custom header requires a preflight from other origins. No CORS.
+        if request.headers.get("x-course-client") != "local" or request.headers.get(
+            "origin", str(request.base_url).rstrip("/")
+        ) != str(request.base_url).rstrip("/"):
+            return JSONResponse({"message": "请通过本机助手操作"}, status_code=403)
+    response = await call_next(request)
+    response.headers.update({
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'none'; object-src 'none'; "
+                                   "frame-ancestors 'none'; form-action 'self'",
+    })
+    return response
 
-app = FastAPI()
 
 app.mount("/api", api.app)
 app.mount("/", StaticFiles(directory=static_path, html=True))
 
 
-def run(config: Config | None = None) -> None:
-    """
-    运行 GDUTCourseGrabber。
+def run(port: int = 0, browser: bool = True) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", port))
+        sock.listen()
+        port = sock.getsockname()[1]
+        url = f"http://127.0.0.1:{port}"
+        conf = uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False,
+                              proxy_headers=False, ws="none", log_level="warning")
+        logging.info("课序 4.0   %s\n请保持本窗口开启。按 Ctrl+C 退出。", url)
+        if browser:
+            threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+        try:
+            uvicorn.Server(conf).run(sockets=[sock])
+        except KeyboardInterrupt:
+            pass
 
-    Args:
-        config (Config | None, optional): 配置。
-    """
-    if config is None:
-        config = Config()
 
-    with contextlib.ExitStack() as exit_stack:
-        if config.publish:
-            sock = exit_stack.push(socket.socket(socket.AF_INET6, socket.SOCK_STREAM))
+async def self_test() -> None:
+    """Exercise the bundled ASGI app offline, without opening a listening port."""
+    import httpx
 
-            sock.bind(("::", config.port))
-            sock.listen()
-
-            port = sock.getsockname()[1]
-
-            socks = [sock]
-        else:
-            sock4 = exit_stack.push(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
-            sock6 = exit_stack.push(socket.socket(socket.AF_INET6, socket.SOCK_STREAM))
-
-            sock4.bind(("127.0.0.1", config.port))
-            sock4.listen()
-
-            port = sock4.getsockname()[1]
-
-            sock6.bind(("::1", port))
-            sock6.listen()
-
-            socks = [sock4, sock6]
-
-        conf = uvicorn.Config(app, host="localhost", port=port)
-        server = uvicorn.Server(config=conf)
-
-        url = f"http://localhost:{port}"
-
-        logger.info("server running on %s", url)
-        webbrowser.open(url)
-
-        with contextlib.suppress(KeyboardInterrupt):
-            server.run(sockets=socks)
+    conf = uvicorn.Config(app, ws="none", access_log=False)
+    conf.load()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url="http://127.0.0.1:51001") as client:
+        for path in ("/", "/img/mark.svg", "/img/icons.svg", "/img/campus.svg",
+                     "/css/styles.css", "/js/scripts.js"):
+            res = await client.get(path)
+            if res.status_code != 200 or not res.content:
+                raise RuntimeError(f"Missing resource {path}")
+        for path in ("/api/account/", "/api/grabber/"):
+            res = await client.get(path, headers={"X-Course-Client": "local"})
+            if res.status_code != 200 or res.json()["data"] != []:
+                raise RuntimeError(f"Local API error {path}")
+    print("GDUT Course Assistant offline self-test OK")

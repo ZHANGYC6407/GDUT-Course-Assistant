@@ -1,1461 +1,599 @@
-// 全局DOM元素引用
-globalLoading = document.getElementById('global-loading');
-globalCurrentPage = document.getElementById('current-page');
-globalCurrentCount = document.getElementById('current-count');
-
-// 全局配置
-globalPageSize = 20;
-globalLoggedIn = false;
-globalCourses = [];
-globalLoadedCourses = [];
-globalCurrentUsername = "";
-globalCourseListLoaded = false;
-
-globalAutoRefreshTask = false; // 是否自动刷新任务列表
-globalTaskStatusRefreshing = false; // 是否正在增量刷新任务状态
-globalIndicatorInterval = null; // 用于存储自动刷新任务的定时器
-currentIndicatorSteps = 0;
-totalIndicatorStepsForCycle = 0;
-
-const WEEK_CN = {
-    '1': '一',
-    '2': '二',
-    '3': '三',
-    '4': '四',
-    '5': '五',
-    '6': '六',
-    '7': '日',
+'use strict';
+const $ = (s) => document.querySelector(s);
+const icon = (name) => `<svg aria-hidden="true"><use href="/img/icons.svg#${name}"/></svg>`;
+const esc = (val) =>
+  String(val ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const page = $('#page'),
+  dialog = $('dialog');
+const screens = {
+  home: ['概览', 'LayoutGrid'],
+  browse: ['课程浏览', 'BookOpen'],
+  plan: ['选课清单', 'ListChecks'],
+  tasks: ['定时任务', 'CalendarClock'],
+};
+const states = {
+  unknown: '未检查',
+  checking: '检查中',
+  valid: '检查通过',
+  expired: '认证失败',
+  verification: '需验证',
+  error: '检查异常',
+};
+const phases = {
+  idle: '未启动',
+  waiting: '等待预检',
+  checking: '预检中',
+  ready: '等待开始',
+  running: '进行中',
+  done: '已结束',
+  stopped: '已停止',
+  error: '需处理',
+};
+const formatTime = (stamp) =>
+  stamp
+    ? new Date(stamp).toLocaleString('zh-CN', {
+        hour12: false,
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : '—';
+const mask = (username) => (username ? '学号 ···· ' + esc(username.slice(-4)) : '未登录');
+const action = (act, label, cls = 'secondary', opt = '') =>
+  `<button type="button" class="${cls}" data-act="${act}" ${opt}>${label}</button>`;
+const more = (act, label) => action(act, label + icon('ChevronRight'), 'link');
+const tile = (name, color = '') => `<span class="tile ${color}">${icon(name)}</span>`;
+const blank = (name, title, desc, button = '') =>
+  `<div class="empty"><div class="badge-icon">${icon(name)}</div><h3>${title}</h3><small>${desc}</small>${button}</div>`;
+const repo = 'https://github.com/ZHANGYC6407/GDUT-Course-Assistant';
+let screen = 'home',
+  user = '',
+  accounts = [],
+  tasks = [],
+  results = [],
+  currentPage = 0,
+  keyword = '',
+  hasMore = false,
+  timer,
+  loading = false,
+  pollBusy = false,
+  revision = 0;
+let plans = new Map();
+const plan = () => plans.get(user) || [];
+const session = () => accounts.find((a) => a.username === user)?.session;
+const myTasks = () => tasks.filter((t) => t.value.username === user);
+const query = () => 'username=' + encodeURIComponent(user);
+const modal = (title, body) => {
+  $('#modalContent').innerHTML =
+    `<div class="title"><h2 id="modalTitle">${title}</h2>${action('close', icon('X'), 'tool', 'aria-label="关闭"')}</div><div class="stack">${body}<div id="alert" role="alert" class="warning" hidden></div></div>`;
+  if (!dialog.open) dialog.showModal();
+};
+const toast = (text) => {
+  if (dialog.open) {
+    $('#alert').hidden = false;
+    $('#alert').textContent = text;
+    return;
+  }
+  clearTimeout(timer);
+  $('#toast').textContent = text;
+  $('#toast').hidden = false;
+  timer = setTimeout(() => ($('#toast').hidden = true), 3800);
+};
+function showError(e) {
+  toast(e.message || '操作未能完成');
 }
-
-const TASK_STATUS_MAP = {
-    0: "空闲/完成",
-    1: "等待开始",
-    2: "正在进行",
-}
-
-const MAX_COURSE_NAME_CHARS_PER_LINE = 40; // 每行最多显示的课程名称字符数
-
-// 已加载课程，避免重复加载
-let displayedCourseIdsInTable = new Set();
-
-var gdutmoe_triggered = false;
-
-function toggleSidebar() {
-    const menuBtn = document.getElementById('menu-btn');
-    const faviconImgHtml = '<img src="img/GDUTMoe.png" height="32px" width="32px">';
-    const leftArrowSvg = `
-    <svg viewBox="0 -960 960 960" aria-hidden="true" focusable="false">
-        <path d="M640-80 240-480l400-400 71 71-329 329 329 329-71 71Z"></path>
-    </svg>
-    `;
-    const rightArrowSvg = `
-    <svg viewBox="0 -960 960 960" aria-hidden="true" focusable="false">
-        <path d="m321-80-71-71 329-329-329-329 71-71 400 400L321-80Z"></path>
-    </svg>
-    `;
-    const trigger_msg = document.createElement('span');
-    trigger_msg.innerHTML = `<div align="center"><img src="img/GDUTMoe.png" height="200px"></div><p>恭喜你发现了一个小彩蛋，左上角的图标已经换成了可爱的工娘了哦，工娘在这里给你问好 (*^▽^*)</p><p>左上角的图标已经换成了可爱的工娘了哦</p><p>工娘图来源：https://tieba.baidu.com/p/9023794849</p>`
-    if (Math.random() < 0.1 && !gdutmoe_triggered) {
-        menuBtn.innerHTML = faviconImgHtml;
-        showDialog('恭喜',
-            trigger_msg,
-            'success', html = true
-        )
-        gdutmoe_triggered = true;
-    } else {
-        if (gdutmoe_triggered) {
-            // 触发了彩蛋，不再进行替换
-        }
-        else if (menuBtn.value === '1') {
-            menuBtn.innerHTML = leftArrowSvg;
-            menuBtn.value = '0';
-        } else {
-            menuBtn.innerHTML = rightArrowSvg;
-            menuBtn.value = '1';
-        }
-    }
-    document.querySelector('s-drawer').toggle();
-}
-
-function openGithub() {
-    window.open('https://github.com/GDUTMeow/gdut-course-grabber', '_blank');
-}
-
-function openGDUT() {
-    window.open('https://www.gdut.edu.cn', '_blank');
-}
-
-function openGDUTJW() {
-    window.open('https://jxfw.gdut.edu.cn/login!welcome.action', '_blank');
-}
-
-async function changeAccentColor(color = null) {
-    if (!color) {
-        const accentColor = await getData('accentColor');
-        if (accentColor && accentColor !== '#7746ac') {
-            const colorPicker = document.querySelector('#color-picker');
-            colorPicker.value = accentColor;
-            sober.theme.createScheme(accentColor, { page: document.querySelector('s-page') });
-        }
-    } else {
-        sober.theme.createScheme(color, { page: document.querySelector('s-page') });
-    }
-}
-
-function showDialog(title, content, level, html = false) {
-    const dialog = document.getElementById('dialog');
-    const dialogTitle = document.getElementById('dialog-title');
-    const dialogContent = document.getElementById('dialog-descr');
-
-    if (level === 'error') {
-        dialogTitle.innerText = `🔴 ${title}`;
-    } else if (level === 'success') {
-        dialogTitle.innerText = `🟢 ${title}`;
-    } else {
-        dialogTitle.innerText = `🔵 ${title}`;
-    }
-
-    if (html) {
-        dialogContent.innerHTML = '';
-        dialogContent.appendChild(content);
-    } else {
-        dialogContent.innerText = content;
-    }
-    dialog.setAttribute('showed', 'true');
-}
-
-function changePanel(panelId) {
-    const panels = ['courses-panel', 'operation-panel', 'task-panel'];
-    panels.forEach((id, index) => {
-        const panel = document.getElementById(id);
-        if (index === panelId) {
-            panel.classList.remove('hidden');
-        } else {
-            panel.classList.add('hidden');
-        }
+async function api(path, method = 'GET', data) {
+  let response;
+  try {
+    response = await fetch('/api' + path, {
+      method,
+      headers: { 'X-Course-Client': 'local', 'Content-Type': 'application/json' },
+      body: data === undefined ? undefined : JSON.stringify(data),
+      cache: 'no-store',
     });
-
-    if (panelId === 1) {
-        initializeSelectedCourseTable();
-    }
-    if (panelId === 2) {
-        flushTaskTable();
-    }
+  } catch {
+    $('#offline').hidden = false;
+    throw Error('无法连接本机助手，请检查程序是否仍在运行');
+  }
+  $('#offline').hidden = true;
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.error || !Object.hasOwn(body, 'data'))
+    throw Error(body.message || '服务暂时不可用，请稍后重试');
+  return body.data;
 }
-
-async function initialize() {
-    await getAccountList()
-    const storedCourses = await getData('userSelectedCourses');
-    if (storedCourses) {
-        try {
-            const parsedCourses = JSON.parse(storedCourses);
-            if (Array.isArray(parsedCourses)) {
-                globalCourses = parsedCourses;
-            } else {
-                console.warn("localStorage中selectedCourses数据格式不正确，已重置");
-                globalCourses = [];
-            }
-        } catch (e) {
-            console.error("解析localStorage中的selectedCourses失败:", e);
-            globalCourses = [];
-        }
-    } else {
-        globalCourses = [];
+function setTheme(dark) {
+  document.documentElement.classList.toggle('dark', dark);
+  $('[data-act=theme]').innerHTML = icon(dark ? 'Sun' : 'Moon');
+}
+const theme = localStorage.getItem('theme');
+setTheme(theme ? theme === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches);
+document.querySelectorAll('[data-icon]').forEach((i) => (i.outerHTML = icon(i.dataset.icon)));
+function shell() {
+  const count = plan().length;
+  $('nav').innerHTML = Object.entries(screens)
+    .map(([k, [name, glyph]]) =>
+      action(
+        k,
+        icon(glyph) + name + (k === 'plan' && count ? `<em>${count}</em>` : ''),
+        screen === k ? 'selected' : '',
+        screen === k ? 'aria-current="page"' : '',
+      ),
+    )
+    .join('');
+  $('h1').textContent = screens[screen][0];
+  $('#today').textContent = new Date().toLocaleDateString('zh-CN', {
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  });
+  $('#account').innerHTML =
+    `<span class="avatar ${user ? 'active' : ''}">${icon('UserRound')}</span><div><strong>${mask(user)}</strong><small>${user ? '管理账号' : '连接教务系统'}</small></div>${icon('ChevronRight')}`;
+}
+function resetSearch() {
+  currentPage = 0;
+  results = [];
+  keyword = '';
+  hasMore = false;
+  loading = false;
+  revision++;
+}
+async function refresh() {
+  const list = await api('/account/');
+  accounts = list;
+  if (!list.some((a) => a.username === user)) {
+    user = list[0]?.username || '';
+    resetSearch();
+  }
+  const next = await api('/grabber/');
+  await Promise.all(
+    next
+      .filter((t) => t.value.username === user)
+      .map(async (t) => (t.progress = await api('/grabber/' + t.key + '/progress'))),
+  );
+  tasks = next;
+}
+function go(where) {
+  screen = where;
+  dialog.close();
+  render();
+  window.scrollTo(0, 0);
+  if (screen === 'browse' && user && !currentPage && !loading) lookup(1, '').catch(showError);
+}
+function statusPanel() {
+  const s = session(),
+    state = s?.state;
+  const tone =
+    state === 'valid' ? 'good' : state && !['checking', 'unknown'].includes(state) ? 'bad' : '';
+  return `<div class="card"><div class="title"><h2>会话状态</h2>${more('session', '详情')}</div>
+    <div class="item">${tile('ShieldCheck', 'mint')}教务登录<span class="pill ${tone}">${states[state] || '未登录'}</span></div>
+    <div class="item">${tile('RefreshCw')}自动续期<span>${user ? '按需启用' : '登录后启用'}</span></div>
+    <div class="item">${tile('Clock3', 'violet')}上次检查<span>${formatTime(s?.checked_at)}</span></div>
+    ${tone === 'bad' ? `<p class="bad">${esc(s.message)}</p>` : ''}</div>`;
+}
+function showSession() {
+  const s = session();
+  modal(
+    '会话详情',
+    `<div><div class="item">登录状态<span>${esc(s?.message || '未登录')}</span></div>
+    <div class="item">最近检查<span>${formatTime(s?.checked_at)}</span></div>
+    <div class="item">最近重新认证<span>${formatTime(s?.renewed_at)}</span></div>
+    <div class="item">重新认证次数<span>${s?.renewals || 0} 次</span></div></div>
+    <p class="instructions">检查时只读取一条课程记录。若 JSESSIONID 过期，助手会尝试一次统一认证。出现验证码时需手动处理。这里显示上次检查的结果。</p>
+    ${user ? action('check', icon('RefreshCw') + '立即检查', 'primary') : action('login', '登录教务系统', 'primary')}`,
+  );
+}
+function overview() {
+  const h = new Date().getHours(),
+    greet = h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+  const first = myTasks().find((t) => t.progress?.status) || myTasks()[0];
+  const count = plan().length;
+  return `<div class="stack">
+    <section class="hero"><h2>${greet}，同学</h2><p>${user ? '查看课程，安排你的选课计划。' : '登录教务系统，开始规划你的课程。'}</p>
+    ${action(user ? 'browse' : 'login', (user ? '浏览课程' : '登录教务系统') + icon('ArrowRight'), 'primary')}</section>
+    <div class="grid"><div class="card"><div class="title"><h2>选课清单<span>${count} 门</span></h2>${more('plan', '查看全部')}</div>
+    ${
+      count
+        ? plan()
+            .slice(0, 2)
+            .map((c) => courseRow(c, 'preview'))
+            .join('')
+        : blank('BookMarked', '清单还是空的', '浏览课程后，点加号加入清单')
+    }</div>
+    ${statusPanel()}</div>
+    <div class="card"><div class="title"><h2>定时任务</h2>${more('tasks', '管理任务')}</div>
+    ${first ? taskCard(first, true) : `<div class="timeline"><div class="badge-icon">${icon('CalendarClock')}</div><div><h3>还没有定时任务</h3><small>在清单中设置开始时间，助手会提前 5 分钟检查登录状态。</small></div></div>`}</div>
+  </div>`;
+}
+function courseRow(c, mode, i) {
+  const chosen = plan().some((a) => a.id === c.id);
+  const n = Math.max(0, c.limit - c.chosen);
+  const mini = (act, name, title, disabled = false) =>
+    action(
+      act,
+      icon(name),
+      '',
+      `title="${title}" aria-label="${title}" data-id="${c.id}" ${disabled ? 'disabled' : ''}`,
+    );
+  return `<div class="entry">
+    <button data-act="details" data-id="${c.id}" class="summary">${tile('BookOpen', ['', 'mint', 'violet', 'orange'][Math.abs(c.id) % 4])}
+    <span class="desc"><strong>${esc(c.name)}</strong><small>${esc(c.teacher || '待定')} · ${esc(c.category || '课程')} · ${c.id}</small></span></button>
+    ${
+      mode === 'plan'
+        ? `<div class="mini">${mini('up', 'ArrowUp', '上移', i === 0)}${mini('down', 'ArrowDown', '下移', i === plan().length - 1)}${mini('remove', 'Trash2', '移出清单')}</div>`
+        : `<small class="${n ? 'good' : ''}">${n ? '余 ' + n + ' 名' : '已满'}</small>${mode === 'browse' ? action('toggle', icon(chosen ? 'Check' : 'Plus') + (chosen ? '已加入' : '加入'), 'secondary', `data-id="${c.id}" aria-pressed="${chosen}"`) : ''}`
     }
-    changeAccentColor();
+    </div>`;
 }
-
-function flushCoursesTable() {
-    document.getElementById('content-table-body').innerHTML = '';
-    globalCurrentPage.innerText = '0';
-    globalCurrentCount.innerText = '0';
-    displayedCourseIdsInTable.clear();
-    globalLoadedCourses = []; // 清空已加载课程列表
-    globalCourseListLoaded = false;
-    loadMoreCourses();
+function browse() {
+  return `<div class="card"><form id="lookup" class="row"><label class="search">${icon('Search')}<input name="keyword" type="search" aria-label="搜索课程名称" value="${esc(keyword)}" placeholder="搜索课程名称" maxlength="60"></label><button class="primary" ${loading ? 'disabled' : ''}>查询</button></form>
+  <div class="row"><small>点击课程名称查看上课安排</small>${more('plan', '清单 · ' + plan().length)}</div>
+  ${results.map((c) => courseRow(c, 'browse')).join('')}
+  ${loading ? blank('RefreshCw', '正在获取课程', '正在检查登录状态并读取教务数据') : !currentPage ? blank('Search', '暂未加载课程', '请点击查询重试') : !results.length ? blank('Search', '没有匹配的课程', '试试其他名称，或确认选课批次已开放') : ''}
+  ${hasMore && !loading ? action('more', '加载更多', 'secondary') : ''}</div>`;
 }
-
-function onChangePageSize(size, custom = false) {
-    if (!custom) {
-        document.getElementById('custom-page-size-input').classList.add('hidden');
-        document.getElementById('custom-page-size-btn').classList.add('hidden');
+async function lookup(number, key) {
+  if (loading) return;
+  const token = ++revision;
+  keyword = key;
+  loading = true;
+  if (number === 1) {
+    results = [];
+    currentPage = 0;
+    hasMore = false;
+  }
+  render();
+  try {
+    const rows = await api(
+      `/eas/courses?${query()}&page=${number}&count=20&keyword=${encodeURIComponent(key)}`,
+    );
+    if (token !== revision) return;
+    results.push(...rows);
+    currentPage = number;
+    hasMore = rows.length === 20;
+  } finally {
+    if (token === revision) {
+      loading = false;
+      render();
     }
-    globalPageSize = Number(size);
-    flushCoursesTable();
+  }
 }
-
-function onCustomPageSizeChecked() {
-    document.getElementById('custom-page-size-input').classList.remove('hidden');
-    document.getElementById('custom-page-size-input').value = "";
-    document.getElementById('custom-page-size-btn').classList.remove('hidden');
+function planner() {
+  const list = plan();
+  if (!list.length)
+    return `<div class="card">${blank('ListChecks', '选课清单为空', '将想选的课程加入清单后再设置时间。', action('browse', '浏览课程', 'primary'))}</div>`;
+  return `<div class="stack"><div class="card">
+    <div class="title"><h2>待选课程<span>${list.length} 门</span></h2>${more('browse', '继续添加')}</div>
+    ${list.map((c, i) => courseRow(c, 'plan', i)).join('')}
+    </div><div class="card"><div class="title"><h2>任务设置</h2></div>
+    <p>按清单顺序执行，可在创建时设置定时启动或手动启动。</p>
+    <div class="actions">${action('schedule', icon('CalendarClock') + '创建任务', 'primary')}</div>
+    </div></div>`;
 }
-
-async function fetchNewCourses(page = 1, size = 20, positive = true, username = globalCurrentUsername) {
-    globalLoading.setAttribute('showed', 'true');
-
-    if (!globalLoggedIn || !username) {
-        showToast('请先选择账号后再进行操作', 'error');
-        globalLoading.setAttribute('showed', 'false');
-        return Promise.resolve(false);
-    }
-
-    return fetch(`/api/eas/courses?count=${size}&page=${page}&username=${encodeURIComponent(username)}`, {
-        method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
+function schedule(existing) {
+  const cfg = existing?.value.config;
+  const d = cfg?.start_at ? new Date(cfg.start_at) : new Date(Date.now() + 600000);
+  d.setMilliseconds(0);
+  if (!cfg?.start_at) d.setSeconds(0);
+  const time = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  const interval = Number(cfg?.delay?.match?.(/^PT([\d.]+)S$/)?.[1]) || 3;
+  modal(
+    existing ? '修改任务' : '创建任务',
+    `<form id="schedule" class="stack" data-id="${existing?.key ?? ''}">
+    <p>${mask(user)} · ${(existing?.value.courses || plan()).length} 门课程</p>
+    <label>启动方式<select name="mode"><option value="timed">定时启动</option><option value="manual" ${cfg && !cfg.start_at ? 'selected' : ''}>手动启动</option></select></label>
+    <label id="when" ${cfg && !cfg.start_at ? 'hidden' : ''}>开始时间（本机时间）<input name="time" type="datetime-local" value="${time}" step="1"></label>
+    <label>课程间隔（秒）<input type="number" name="delay" value="${interval}" min="2" max="600" required></label>
+    <label class="formline">未到选课时间时有限重试<input name="retry" type="checkbox" ${cfg?.retry === false ? '' : 'checked'}></label>
+    <label class="formline">优先完成前面的课程<input name="priority" type="checkbox" ${cfg?.priority_mode ? 'checked' : ''}></label>
+    <p class="instructions">保存后需在任务页确认启动。请保持电脑唤醒，并保持程序运行。${existing ? '修改会重置任务，请先确认此前提交的结果。' : ''}</p>
+    <button class="primary">保存任务</button></form>`,
+  );
+  $('[name=mode]').onchange = (e) => ($('#when').hidden = e.target.value === 'manual');
+}
+function taskCard(t, preview = false) {
+  const { key, value: v, progress: p } = t;
+  if (!p) return '';
+  const btn = (a, label, style = 'secondary') => action(a, label, style, `data-id="${key}"`);
+  const start = v.config.start_at ? formatTime(v.config.start_at) : '手动启动';
+  const content = `<div class="title"><h3>${icon('CalendarClock')} ${start}</h3><span class="tag ${p.phase === 'error' ? 'bad' : p.status ? 'good' : ''}">${phases[p.phase]}</span></div>
+    <p>${esc(p.message)} · 共 ${p.total} 门</p>
+    ${preview ? '' : v.courses.map((c) => `<div class="item"><strong>${esc(c.name)}</strong><small>${esc(p.results[c.id] || '待处理')}</small></div>`).join('')}
+    ${preview ? '' : `<div class="actions">${p.status ? btn('stop', icon('Square') + '停止', 'danger') : btn('delete', '删除', 'danger') + btn('edit', '修改') + (p.phase === 'done' || p.requires_reset ? btn('reset', '重置') : btn('start', icon('Play') + '启动', 'primary'))}</div>`}`;
+  return preview ? `<div class="more">${content}</div>` : `<div class="card">${content}</div>`;
+}
+function taskView() {
+  return myTasks().length
+    ? `<div class="stack">${myTasks()
+        .map((t) => taskCard(t))
+        .join('')}<small>请保持电脑唤醒。退出本机程序会清除任务及登录信息。</small></div>`
+    : `<div class="card">${blank('CalendarClock', '还没有定时任务', '从选课清单创建任务，保存后再确认启动。', action('plan', '前往清单', 'primary'))}</div>`;
+}
+function render() {
+  shell();
+  if (screen !== 'home' && !user)
+    page.innerHTML = `<div class="card">${blank('LockKeyhole', '请先登录', '使用广东工业大学统一认证账号连接教务系统。', action('login', '登录教务系统', 'primary'))}</div>`;
+  else page.innerHTML = { home: overview, browse, plan: planner, tasks: taskView }[screen]();
+}
+function showLogin() {
+  modal(
+    '登录教务系统',
+    `<form class="stack" id="login" autocomplete="off">
+    <label>学号<input required maxlength="64" name="username" placeholder="请输入学号" autocapitalize="off" spellcheck="false" autofocus></label>
+    <label>统一认证密码<input type="password" autocomplete="off" name="password" required maxlength="256" placeholder="请输入密码"></label>
+    <p class="instructions">账号和密码仅在本机程序运行期间使用，供统一认证和会话续期。关闭程序即清除。登录时会读取课程列表进行验证。</p>
+    <button class="primary">登录并检查会话</button></form>`,
+  );
+}
+function showAccounts() {
+  modal(
+    '账号管理',
+    `<div>${accounts.map((a, i) => `<div class="item">${action('switch', icon(a.username === user ? 'CircleCheck' : 'UserRound') + mask(a.username), 'link', `data-id="${i}"`)}${action('logout', '移除', 'danger', `data-id="${i}"`)}</div>`).join('') || '<p>尚未登录教务系统</p>'}</div>
+    ${action('login', icon('UserRoundPlus') + '添加账号', 'primary')}${more('session', '会话详情')}${more('about', '关于课序')}`,
+  );
+}
+function showAbout() {
+  modal(
+    '关于课序',
+    `<div class="summary"><img width="52" alt="" src="/img/mark.svg"><div><strong>课序 4.0.0</strong><small>GDUT 选课助手 · 独立社区版</small></div></div>
+   <p>本版由 <a target="_blank" rel="noopener" href="https://github.com/GDUTMeow/gdut-course-grabber/tree/v3.5.1">GDUTMeow / gdut-course-grabber v3.5.1</a> 修改而来。感谢原作者及所有贡献者。</p>
+   <p>加入全新界面、会话自动续期和任务预检。请遵守学校选课规则，最终结果以教务系统为准。</p>
+   <a href="${repo}/tree/v4.0.0" target="_blank" rel="noopener">获取本版源代码 · AGPL-3.0 ↗</a>`,
+  );
+}
+let confirmed;
+function confirmAction(title, text, button, fn, danger = false) {
+  confirmed = fn;
+  modal(
+    title,
+    `<p>${esc(text)}</p><div class="actions">${action('close', '取消')}${action('confirm', button, danger ? 'danger' : 'primary')}</div>`,
+  );
+}
+async function taskOp(id, op) {
+  const result = await api('/grabber/' + id + (op ? '/' + op : ''), op ? 'POST' : 'DELETE');
+  if (result === false) throw Error('任务无法执行。请检查状态，若提交结果未确认，请先核对课表。');
+  dialog.close();
+  await refresh();
+  render();
+}
+async function handle(act, id) {
+  if (Object.hasOwn(screens, act)) {
+    go(act);
+    return;
+  }
+  const t = myTasks().find((t) => t.key === id),
+    list = plan(),
+    idx = list.findIndex((c) => c.id === id);
+  const found = results.find((c) => c.id === id) || list[idx];
+  switch (act) {
+    case 'close':
+      dialog.close();
+      break;
+    case 'theme':
+      setTheme(!document.documentElement.classList.contains('dark'));
+      localStorage.setItem(
+        'theme',
+        document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+      );
+      break;
+    case 'about':
+      showAbout();
+      break;
+    case 'login':
+      showLogin();
+      break;
+    case 'accounts':
+      showAccounts();
+      break;
+    case 'session':
+      showSession();
+      break;
+    case 'check':
+      try {
+        await api('/account/check?' + query(), 'POST');
+      } finally {
+        await refresh();
+        render();
+        if (dialog.open) showSession();
+      }
+      break;
+    case 'logout': {
+      const target = accounts[id].username;
+      confirmAction(
+        '移除账号',
+        '将清除这个账号的登录信息和清单。请先移除已有任务。',
+        '移除',
+        async () => {
+          await api('/account/?username=' + encodeURIComponent(target), 'DELETE');
+          plans.delete(target);
+          dialog.close();
+          await refresh();
+          go('home');
         },
-    })
-    .then(async response => {
-        const data = await response.json();
-        if (response.ok) {
-            return data.data;
-        }
-        const error = data.error;
-        const message = data.message;
-        if (error == 'authorization') {
-            showDialog("认证失败", message, 'error')
-        } else {
-            showDialog("错误", message, 'error')
-        }
-    })
-    .finally(() => {
-        globalLoading.setAttribute('showed', 'false');
-    });
-}
-
-function loadMoreCourses() {
-    const currentPage = Number(globalCurrentPage.innerText);
-    const newPage = currentPage + 1;
-    const username = globalCurrentUsername;
-    const loadMoreBtn = document.getElementById('load-more-btn');
-    const loadingIndicator = document.getElementById('load-more-btn-loading');
-    const tableLoadingContainer = document.getElementById('course-table-loading-container');
-    const emptyMessage = document.getElementById('content-no-content-tip');
-    loadMoreBtn.setAttribute('disabled', 'true');
-    loadingIndicator.classList.remove('hidden');
-    tableLoadingContainer.classList.remove('hidden');
-    emptyMessage.classList.add('hidden');
-
-    return fetchNewCourses(newPage, globalPageSize, true, username)
-        .then(coursesData => {
-            if (username !== globalCurrentUsername) {
-                return;
-            }
-            if (coursesData && Array.isArray(coursesData)) {
-                globalCourseListLoaded = true;
-                let newCoursesAddedCount = 0;
-                coursesData.forEach(course => {
-                    if (course && typeof course.id !== 'undefined') {
-                        const courseIdStr = String(course.id);
-                        if (!displayedCourseIdsInTable.has(courseIdStr)) {
-                            addLineToCourseTable(
-                                decodeHtmlEntities(course.name),
-                                course.id,
-                                course.teacher,
-                                course.category,
-                                course.chosen,
-                                course.limit,
-                                course.source,
-                                course.note
-                            );
-                            displayedCourseIdsInTable.add(courseIdStr);
-                            newCoursesAddedCount++;
-                            globalLoadedCourses.push(course);
-                        }
-                    } else {
-                        console.warn("Encountered a course with missing ID or invalid course object:", course);
-                    }
-                });
-
-                if (newCoursesAddedCount > 0) {
-                    globalCurrentPage.innerText = newPage.toString();
-                    globalCurrentCount.innerText = (Number(globalCurrentCount.innerText) + newCoursesAddedCount).toString();
-                } else if (newPage > 1) {
-                    showToast('没有更多新的课程了，已经加载完所有课程', 'info');
-                }
-
-                if (globalLoadedCourses.length === 0) {
-                    emptyMessage.classList.remove('hidden');
-                }
-            } else if (coursesData === false) {
-            } else {
-                console.warn('loadMoreCourses: 未获取到新的课程数据或数据格式不正确 Data received:', coursesData);
-            }
-        })
-        .finally(() => {
-            loadMoreBtn.removeAttribute('disabled');
-            loadingIndicator.classList.add('hidden');
-            tableLoadingContainer.classList.add('hidden');
-        });
-}
-
-function addLineToCourseTable(name, id, teacher, category, chosen, limit, source = 0, note = "") {
-    const table_body = document.getElementById('content-table-body');
-    const table_line = document.createElement('s-tr');
-    const operation_td = document.createElement('s-td');
-    const add_btn = document.createElement('s-button');
-    const detail_btn = document.createElement('s-button');
-
-    add_btn.innerText = '添加到列表';
-    add_btn.setAttribute('type', 'outlined');
-    add_btn.setAttribute('classId', String(id));
-
-    const courseRawData = {
-        name: name,
-        teacher: teacher,
-        category: category || "",
-        chosen: chosen,
-        limit: limit,
-        source: source,
-        note: note || ""
-    };
-    add_btn.dataset.courseRaw = JSON.stringify(courseRawData);
-
-    add_btn.setAttribute('onclick', `addCourse(this.getAttribute('classId'), JSON.parse(this.dataset.courseRaw))`);
-    add_btn.style.marginRight = '8px';
-
-    detail_btn.innerText = '查看详情';
-    detail_btn.setAttribute('classId', String(id));
-    detail_btn.setAttribute('onclick', "showCourseDetail(this.getAttribute('classId'))");
-
-    const limit_td = document.createElement('s-td');
-    const limit_linear = document.createElement('s-linear-progress');
-    const numSelected = Number(chosen);
-    const numLimit = Number(limit);
-
-    if (isNaN(numLimit) || isNaN(numSelected) || numLimit === 0 || limit === "?" || chosen === "?") {
-        limit_linear.setAttribute('value', '0');
-        limit_td.innerText = `${chosen || '?'}/${limit || '?'} (?%)`;
-    } else {
-        limit_linear.setAttribute('value', String((numSelected / numLimit) * 100));
-        limit_td.innerText = `${numSelected}/${numLimit} (${(numSelected / numLimit * 100).toFixed(2)}%)`;
-        if (numSelected >= numLimit) {
-            limit_td.style.color = 'var(--s-color-error)';
-            limit_td.style.fontWeight = 'bold';
-        }
-        limit_td.appendChild(limit_linear);
-
-        operation_td.appendChild(add_btn);
-        operation_td.appendChild(detail_btn);
-
-        const name_td = document.createElement('s-td');
-        const formattedCourseName = processCourseName(name);
-        name_td.innerHTML = `${formattedCourseName} (${id})`;
-        name_td.style.alignContent = "center";
-        table_line.appendChild(name_td);
-
-        const teacher_td = document.createElement('s-td');
-        teacher_td.innerText = teacher;
-        teacher_td.style.alignContent = "center";
-        table_line.appendChild(teacher_td);
-
-        const category_td = document.createElement('s-td');
-        category_td.innerText = category;
-        category_td.style.alignContent = "center";
-        table_line.appendChild(category_td);
-
-        table_line.appendChild(limit_td);
-        table_line.appendChild(operation_td);
-
-        table_body.appendChild(table_line);
+        true,
+      );
+      break;
     }
-}
-
-function formatWeeksArrayToDisplayString(weeks) {
-    if (!weeks || !Array.isArray(weeks) || weeks.length === 0) {
-        return "未知";
+    case 'switch':
+      user = accounts[id].username;
+      resetSearch();
+      dialog.close();
+      await refresh();
+      go('home');
+      break;
+    case 'toggle':
+      if (idx === -1 && found) {
+        list.push(found);
+        toast('已加入选课清单');
+      } else if (idx >= 0) {
+        list.splice(idx, 1);
+        toast('已移出选课清单');
+      }
+      plans.set(user, list);
+      render();
+      break;
+    case 'up':
+    case 'down': {
+      const k = idx + (act === 'up' ? -1 : 1);
+      if (idx >= 0 && list[k]) [list[idx], list[k]] = [list[k], list[idx]];
+      render();
+      break;
     }
-    const sortedWeeks = [...new Set(weeks)].sort((a, b) => a - b);
-    let weekStr = "";
-    if (sortedWeeks.length > 0) {
-        let startRange = sortedWeeks[0];
-        for (let i = 0; i < sortedWeeks.length; i++) {
-            if (i + 1 < sortedWeeks.length && sortedWeeks[i + 1] === sortedWeeks[i] + 1) {
-            } else {
-                if (weekStr) weekStr += ", ";
-                if (startRange === sortedWeeks[i]) {
-                    weekStr += startRange;
-                } else {
-                    weekStr += `${startRange}-${sortedWeeks[i]}`;
-                }
-                if (i + 1 < sortedWeeks.length) {
-                    startRange = sortedWeeks[i + 1];
-                }
-            }
-        }
-    }
-    return weekStr || "未知";
-}
-
-async function fetchCourseDetail(classId, positive = true, username = globalCurrentUsername) {
-    if (!username) {
-        showToast('请先选择账号后再进行操作', 'error');
-        return Promise.resolve(false);
-    }
-    globalLoading.setAttribute('showed', 'true');
-
-    return fetch("/api/eas/courses/" + classId + "/lessons?username=" + encodeURIComponent(username), {
-        method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-        }
-    })
-        .then(response => {
-            if (response.ok) {
-                return response.json();
-            } else {
-                return response.json().then(errorData => {
-                    const errorMessage = errorData.message || `获取课程详情失败，服务器返回状态码: ${response.status}.`;
-                    throw new Error(errorMessage);
-                }).catch(() => {
-                    throw new Error(`获取课程详情失败，服务器返回状态码: ${response.status}`);
-                });
-            }
-        })
-        .then(jsonResponse => {
-            const courseLessons = jsonResponse.data;
-
-            if (jsonResponse.error && jsonResponse.error !== "ok" && jsonResponse.error !== "unexpected") {
-                throw new Error(jsonResponse.message || '获取课程详情时服务器返回错误');
-            }
-
-            if (!Array.isArray(courseLessons) || courseLessons.length === 0) {
-                console.warn(`课程 ${classId} 未找到授课安排，将使用基础信息`);
-                if (!positive) {
-                    return {
-                        term: "未知",
-                        weeks: [],
-                        day: null,
-                        content_type: "未知",
-                        location_type: "未知",
-                        location: "未指定",
-                        sessions: { start: '?', end: '?' },
-                    };
-                } else {
-                    throw new Error('未找到课程详细信息或课程无授课安排');
-                }
-            }
-
-            const firstLesson = courseLessons[0];
-            const nameFromDetail = firstLesson.name;
-            const term = firstLesson.term;
-            const day = firstLesson.day;
-            const content_type = firstLesson.content_type;
-            const location_type = firstLesson.location_type;
-            const location = firstLesson.location;
-            const teachers = firstLesson.teachers;
-            const sessions = firstLesson.sessions;
-            const weeksArray = courseLessons.map(lesson => lesson.week).filter(week => typeof week === 'number');
-            const teacherStr = Array.isArray(teachers) ? teachers.join(', ') : (teachers || "未知教师");
-            const sessionStart = Array.isArray(sessions) && sessions.length > 0 ? Math.min(...sessions) : '?';
-            const sessionEnd = Array.isArray(sessions) && sessions.length > 0 ? Math.max(...sessions) : '?';
-
-            if (positive) {
-                const weekStrDisplay = formatWeeksArrayToDisplayString(weeksArray);
-                const content = document.createElement("ul");
-                content.appendChild(document.createElement("li")).innerText = `课程教学班: ${nameFromDetail}`;
-                content.appendChild(document.createElement("li")).innerText = `授课学期: ${term || '未知'}`;
-                content.appendChild(document.createElement("li")).innerText = `授课周次: 第 ${weekStrDisplay} 周`;
-                content.appendChild(document.createElement("li")).innerText = `授课星期: 每周${WEEK_CN[day.toString()] || '?'}`;
-                content.appendChild(document.createElement("li")).innerText = `授课内容类型: ${content_type || '未知'}`;
-                content.appendChild(document.createElement("li")).innerText = `授课地点: ${location || '未指定'} (${location_type || '未知'})`;
-                content.appendChild(document.createElement("li")).innerText = `授课教师: ${teacherStr}`;
-                content.appendChild(document.createElement("li")).innerText = `授课节次: 第 ${sessionStart} - ${sessionEnd} 节`;
-                showDialog('课程详情', content, 'info', html = true);
-                return true;
-            } else {
-                return {
-                    term: term,
-                    weeks: weeksArray,
-                    day: day,
-                    content_type: content_type,
-                    location_type: location_type,
-                    location: location,
-                    sessions: {
-                        start: sessionStart,
-                        end: sessionEnd
-                    },
-                    nameFromDetail: nameFromDetail,
-                    teacherFromDetail: teacherStr
-                };
-            }
-        })
-        .catch(error => {
-            console.error(`获取课程 ${classId} 详情失败:`, error);
-            if (positive) {
-                showToast(`获取课程详情失败: ${error.message || error}`, 'error');
-            }
-            return false;
-        })
-        .finally(() => {
-            globalLoading.setAttribute('showed', 'false');
-        });
-}
-
-function showCourseDetail(classId, username = globalCurrentUsername) {
-    fetchCourseDetail(classId, true, username);
-}
-
-async function addCourse(classId, courseRawData) {
-    if (!globalLoggedIn || !globalCurrentUsername) {
-        showToast('请先选择账号后再进行操作', 'error');
-        return;
-    }
-
-    const classIdStr = String(classId);
-    const existingCourse = globalCourses.find(course => String(course.id) === classIdStr);
-    if (existingCourse) {
-        showToast(`课程 「${courseRawData.name || existingCourse.name} (${classIdStr})」 已经在列表中了`, 'error');
-        return;
-    }
-
-    globalLoading.setAttribute('showed', 'true');
-    fetchCourseDetail(classIdStr, false)
-        .then(lessonDetails => {
-            globalLoading.setAttribute('showed', 'false');
-            if (lessonDetails === false) {
-                showToast(`无法添加课程 「${courseRawData.name || classIdStr}」，获取上课安排失败`, 'error');
-                return;
-            }
-
-            const safeLessonDetails = (typeof lessonDetails === 'object' && lessonDetails !== null) ? lessonDetails : {
-                term: "未知", weeks: [], day: null, content_type: "未知",
-                location_type: "未知", location: "未指定", sessions: { start: '?', end: '?' }
-            };
-
-
-            const courseToAdd = {
-                id: classIdStr,
-                name: String(courseRawData.name || "未知课程"),
-                teacher: String(courseRawData.teacher || "未知教师"),
-                category: String(courseRawData.category || ""),
-                chosen: courseRawData.chosen !== undefined ? Number(courseRawData.chosen) : 0,
-                limit: courseRawData.limit !== undefined ? Number(courseRawData.limit) : 0,
-                source: courseRawData.source !== undefined ? Number(courseRawData.source) : 0,
-                note: String(courseRawData.note || ""),
-
-                term: safeLessonDetails.term,
-                weeks: safeLessonDetails.weeks,
-                day: safeLessonDetails.day,
-                content_type: safeLessonDetails.content_type,
-                location_type: safeLessonDetails.location_type,
-                location: safeLessonDetails.location,
-                sessions: safeLessonDetails.sessions,
-            };
-
-            globalCourses.push(courseToAdd);
-            saveData('userSelectedCourses', globalCourses);
-            showToast(`课程 「${courseToAdd.name} (${classIdStr})」 已添加到列表`, 'success');
-            if (document.getElementById('operation-panel').classList.contains('hidden') === false) {
-                initializeSelectedCourseTable();
-            }
-        })
-        .catch(error => {
-            globalLoading.setAttribute('showed', 'false');
-            console.error(`添加课程 「${classIdStr}」 过程出错:`, error);
-            showToast(`添加课程 「${courseRawData.name || classIdStr}」 时发生错误，请查看控制台`, 'error');
-        });
-}
-
-function removeCourse(classId) {
-    const classIdStr = String(classId);
-    const courseToRemove = globalCourses.find(course => String(course.id) === classIdStr);
-    const originalLength = globalCourses.length;
-    globalCourses = globalCourses.filter(course => String(course.id) !== classIdStr);
-
-    if (globalCourses.length < originalLength) {
-        saveData('userSelectedCourses', globalCourses);
-        showToast(`课程 「${courseToRemove ? courseToRemove.name : ''} (${classIdStr})」 已从列表中移除`, 'success');
-        initializeSelectedCourseTable();
-    } else {
-        showToast(`课程 「${classIdStr}」 未在列表中找到，无法移除`, 'error');
-    }
-}
-
-function initializeSelectedCourseTable() {
-    const table_body = document.getElementById('selected-table-body');
-    const empty_message = document.getElementById('operation-panel-course-empty');
-    table_body.innerHTML = ''; // 清空现有内容
-
-    if (!globalCourses || globalCourses.length === 0) {
-        empty_message.classList.remove('hidden');
-        document.getElementById('selected-courses-count').innerText = '0';
-        return;
-    }
-    empty_message.classList.add('hidden');
-
-    globalCourses.forEach((course, index) => { // 添加 index 参数
-        const table_line = document.createElement('s-tr');
-        const name_td = document.createElement('s-td');
-        const teacher_td = document.createElement('s-td');
-        const class_time_td = document.createElement('s-td');
-        const operation_td = document.createElement('s-td');
-
-        // 新增按钮
-        const pin_top_btn = document.createElement('s-button');
-
-        const move_up_btn = document.createElement('s-button');
-        move_up_btn.setAttribute("type", "elevated");
-
-        const detail_btn = document.createElement('s-button');
-        detail_btn.setAttribute("type", "filled-tonal");
-
-        const remove_btn = document.createElement('s-button');
-        remove_btn.setAttribute("type", "outlined");
-
-        name_td.innerText = `${processCourseName(course.name, soft = false) || '未知课程'} (${course.id})`;
-        name_td.style.alignContent = "center";
-
-        teacher_td.innerText = course.teacher || '未知教师';
-        teacher_td.style.alignContent = "center"
-
-        const weeksDisplay = formatWeeksArrayToDisplayString(course.weeks);
-        let dayDisplay = course.day ? `每周${WEEK_CN[String(course.day)] || '?'}` : "每周？";
-        let sessionDisplay = "节次未知";
-        if (course.sessions && typeof course.sessions.start !== 'undefined' && typeof course.sessions.end !== 'undefined') {
-            sessionDisplay = `第 ${course.sessions.start} - ${course.sessions.end} 节`;
-        }
-        class_time_td.innerText = `第 ${weeksDisplay} 周，${dayDisplay}，${sessionDisplay}`;
-        class_time_td.style.alignContent = "center"
-
-        // 置顶按钮
-        pin_top_btn.innerText = '置顶';
-        pin_top_btn.setAttribute('classId', String(course.id));
-        pin_top_btn.setAttribute('onclick', `pinCourseToTopInList('${String(course.id)}')`);
-        pin_top_btn.style.marginRight = '8px';
-        if (index === 0) {
-            pin_top_btn.setAttribute('disabled', 'true');
-        }
-
-        // 上移按钮
-        move_up_btn.innerText = '上移';
-        move_up_btn.setAttribute('classId', String(course.id));
-        move_up_btn.setAttribute('onclick', `moveCourseUpInList('${String(course.id)}')`);
-        if (index === 0) {
-            move_up_btn.setAttribute('disabled', 'true');
-        }
-
-        // 详情按钮
-        detail_btn.innerText = '详情';
-        detail_btn.setAttribute('classId', String(course.id));
-        detail_btn.setAttribute('onclick', `showCourseDetail('${String(course.id)}')`);
-        detail_btn.style.marginRight = '8px';
-
-        // 移除按钮
-        remove_btn.innerText = '移除';
-        remove_btn.setAttribute('classId', String(course.id));
-        remove_btn.setAttribute('onclick', `removeCourse('${String(course.id)}')`);
-        remove_btn.setAttribute('type', 'outlined');
-
-        const first_line_container = document.createElement("div");
-        first_line_container.style.marginBottom = "8px";
-        first_line_container.appendChild(pin_top_btn);
-        first_line_container.appendChild(move_up_btn);
-        const second_line_container = document.createElement("div");
-        second_line_container.appendChild(detail_btn);
-        second_line_container.appendChild(remove_btn);
-        operation_td.appendChild(first_line_container);
-        operation_td.appendChild(second_line_container);
-
-        table_line.appendChild(name_td);
-        table_line.appendChild(teacher_td);
-        table_line.appendChild(class_time_td);
-        table_line.appendChild(operation_td);
-
-        table_body.appendChild(table_line);
-    });
-    document.getElementById('selected-courses-count').innerText = globalCourses.length.toString();
-}
-
-
-async function addTask() {
-    if (globalCourses.length === 0) {
-        showToast('课程列表为空，请先添加课程', 'error');
-        return;
-    }
-    if (!globalLoggedIn || !globalCurrentUsername) {
-        showToast('请先选择账号后再进行操作', 'error');
-        return;
-    }
-
-    const startTimeValue = document.getElementById('task-start-time').value.trim();
-    if (startTimeValue === '' || verifyTimeFormat(startTimeValue) === false) {
-        showToast('任务开始时间格式不正确，请按照 YYYY-MM-DD HH:mm:SS 的格式填写，例如 2026-09-01 12:00:00', 'error');
-        return;
-    }
-
-    const startTime = new Date(startTimeValue.replace(' ', 'T'));
-    if (Number.isNaN(startTime.getTime())) {
-        showToast('任务开始时间无效，请检查日期和时间', 'error');
-        return;
-    }
-
-    const delayInput = document.getElementById('task-delay');
-    const delay = Number(delayInput.value || 0.5);
-    if (Number.isNaN(delay) || delay < 0.5) {
-        showToast('抢课延迟不能小于 0.5 秒！', 'error');
-        return;
-    }
-
-    const priorityModeSwitch = document.getElementById('task-priority-mode-switch');
-    const addTaskBtn = document.getElementById('add-task-btn');
-    const addTaskBtnLoading = document.getElementById('add-task-btn-loading');
-    const coursesForPayload = globalCourses.map(course => {
-        return {
-            id: Number(course.id),
-            name: String(course.name || ""),
-            teacher: String(course.teacher || ""),
-            category: String(course.category || ""),
-            chosen: Number(course.chosen) || 0,
-            limit: Number(course.limit) || 0,
-            source: Number(course.source) || 0,
-            note: String(course.note || "")
-        };
-    });
-
-    const taskData = {
-        username: globalCurrentUsername,
-        config: {
-            delay: `PT${delay}S`,
-            retry: document.getElementById('task-auto-retry-switch').checked,
-            priority_mode: priorityModeSwitch ? priorityModeSwitch.checked : false,
-            start_at: startTime.toISOString(),
-        },
-        courses: coursesForPayload,
-    };
-
-    addTaskBtn.setAttribute('disabled', 'true');
-    addTaskBtnLoading.classList.remove('hidden');
-    globalLoading.setAttribute('showed', 'true');
-
-    try {
-        const response = await fetch("/api/grabber/", {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(taskData)
-        });
-        const responseData = await response.json().catch(() => null);
-
-        if (!response.ok || (responseData && responseData.error)) {
-            const errorMessage = responseData?.message || response.statusText || `服务器返回状态码 ${response.status}`;
-            showToast(`抢课任务添加失败: ${errorMessage}`, 'error');
-            return;
-        }
-
-        showToast('抢课任务添加成功，请注意查看任务列表', 'success');
-        await flushTaskTable();
-    } catch (error) {
-        console.error('添加抢课任务失败:', error);
-        showDialog('错误', `添加抢课任务失败，请稍后重试或查看控制台\n${error.message || error}\n如果出现了严重的错误，可以考虑开个 issue: https://github.com/GDUTMeow/gdut-course-grabber/issues/new`, 'error');
-    } finally {
-        addTaskBtn.removeAttribute('disabled');
-        addTaskBtnLoading.classList.add('hidden');
-        globalLoading.setAttribute('showed', 'false');
-    }
-}
-
-async function getTasks() {
-    try {
-        const response = await fetch("/api/grabber/", { method: 'GET' });
-        if (response.ok) {
-            return await response.json();
-        } else {
-            console.warn('获取任务列表失败，服务器返回状态码:', response.status);
-            const err = await response.json().catch(() => ({ message: response.statusText }));
-            showDialog('错误', `获取任务列表失败: ${err.message || response.statusText}`, 'error');
-            return null;
-        }
-    } catch (error) {
-        console.error('获取任务列表失败:', error);
-        showDialog('错误', `获取任务列表失败: ${error.message}`, 'error');
-        return null;
-    }
-}
-
-async function getTaskStatus(taskId) {
-    try {
-        const response = await fetch(`/api/grabber/${taskId}/status`, { method: 'GET' });
-        if (response.ok) {
-            const data = await response.json();
-            return data.data;
-        } else {
-            console.warn(`获取任务 ${taskId} 状态失败，服务器返回状态码:`, response.status);
-            return null;
-        }
-    } catch (error) {
-        console.error(`获取任务 ${taskId} 状态失败:`, error);
-        return null;
-    }
-}
-
-function updateTaskStatusElements(taskRow, statusValue) {
-    const taskId = taskRow.getAttribute('task-id');
-    const statusText = TASK_STATUS_MAP[statusValue] || '未知';
-    const statusCell = taskRow.querySelector('[task-status]');
-    const toggleBtn = taskRow.querySelector('[task-toggle]');
-
-    if (statusCell && statusCell.innerText !== statusText) {
-        statusCell.innerText = statusText;
-    }
-    if (!toggleBtn) {
-        return;
-    }
-
-    let buttonText = '状态未知';
-    let buttonAction = '';
-    let disabled = true;
-    if (statusValue === 1 || statusValue === 2) {
-        buttonText = '停止';
-        buttonAction = `stopTask('${taskId}')`;
-        disabled = false;
-    } else if (statusValue === 0) {
-        buttonText = '启动';
-        buttonAction = `startTask('${taskId}')`;
-        disabled = false;
-    }
-
-    if (toggleBtn.innerText !== buttonText) {
-        toggleBtn.innerText = buttonText;
-    }
-    if (buttonAction && toggleBtn.getAttribute('onclick') !== buttonAction) {
-        toggleBtn.setAttribute('onclick', buttonAction);
-    } else if (!buttonAction && toggleBtn.hasAttribute('onclick')) {
-        toggleBtn.removeAttribute('onclick');
-    }
-    if (disabled) {
-        if (!toggleBtn.hasAttribute('disabled')) {
-            toggleBtn.setAttribute('disabled', 'true');
-        }
-    } else if (toggleBtn.hasAttribute('disabled')) {
-        toggleBtn.removeAttribute('disabled');
-    }
-}
-
-async function refreshTaskStatuses() {
-    if (globalTaskStatusRefreshing) {
-        return;
-    }
-
-    const taskRows = Array.from(document.querySelectorAll('#task-table-body s-tr[task-id]'));
-    if (taskRows.length === 0) {
-        return;
-    }
-
-    globalTaskStatusRefreshing = true;
-    try {
-        await Promise.all(taskRows.map(async taskRow => {
-            const taskId = taskRow.getAttribute('task-id');
-            const statusValue = await getTaskStatus(taskId);
-            if (statusValue !== null && taskRow.isConnected) {
-                updateTaskStatusElements(taskRow, statusValue);
-            }
-        }));
-    } finally {
-        globalTaskStatusRefreshing = false;
-    }
-}
-
-async function flushTaskTable() {
-    const flushTaskTableBtn = document.getElementById('flush-task-table-btn');
-    const flushTaskTableIndicator = document.getElementById('flush-task-table-indicator');
-    flushTaskTableBtn.setAttribute('disabled', 'true');
-    flushTaskTableIndicator.classList.remove('hidden');
-
-    const tasksData = await getTasks();
-    const table_body = document.getElementById('task-table-body');
-    const empty_message = document.getElementById('task-empty-tip');
-
-    if (empty_message) empty_message.classList.add('hidden');
-    table_body.innerHTML = '';
-
-    if (!tasksData || !tasksData.data || tasksData.data.length === 0) {
-        if (empty_message) empty_message.classList.remove('hidden');
-        showToast('没有找到抢课任务哦', 'info');
-        flushTaskTableBtn.removeAttribute('disabled');
-        flushTaskTableIndicator.classList.add('hidden');
-        return;
-    }
-    if (empty_message) empty_message.classList.add('hidden');
-
-    globalLoading.setAttribute('showed', 'true');
-
-    for (const task of tasksData.data) {
-        const taskId = task.key;
-        const username = task.value.username || '未知账号';
-        const coursesInTask = task.value.courses;
-        const start_time = task.value.config.start_at ? new Date(task.value.config.start_at).toLocaleString() : '立即开始';
-        const delay = task.value.config.delay;
-        const retry = task.value.config.retry ? '开启' : '关闭';
-
-        const priorityMode = task.value.config.priority_mode ? '开启' : '关闭';
-
-        let statusValue = await getTaskStatus(taskId);
-        let statusText = TASK_STATUS_MAP[statusValue] || "未知";
-
-        const course_tags_td = document.createElement('s-td');
-        course_tags_td.style.alignContent = 'center';
-        if (Array.isArray(coursesInTask)) {
-            coursesInTask.forEach(courseObj => {
-                const course_tag = document.createElement('s-chip');
-                let displayInfo = '未知课程';
-                let actualId = null;
-
-                if (typeof courseObj === 'object' && courseObj !== null && typeof courseObj.id !== 'undefined') {
-                    actualId = String(courseObj.id);
-                    displayInfo = `${processCourseName(courseObj.name, soft = false) || '未知名称'} (${actualId})`;
-                }
-
-                course_tag.innerText = displayInfo;
-                course_tag.setAttribute('type', 'outlined');
-                if (actualId) {
-                    course_tag.setAttribute('clickable', 'true');
-                    course_tag.setAttribute('classId', actualId);
-                    course_tag.setAttribute('account-name', username);
-                    course_tag.setAttribute('onclick', "showCourseDetail(this.getAttribute('classId'), this.getAttribute('account-name')); setTimeout(() => this.removeAttribute('checked'), 0);");
-                }
-                course_tags_td.appendChild(course_tag);
-                course_tags_td.appendChild(document.createElement('br'));
-            });
-        }
-
-        const operation_td = document.createElement('s-td');
-        operation_td.style.alignContent = 'center';
-        const toggle_btn = document.createElement('s-button');
-        toggle_btn.setAttribute('task-toggle', '');
-
-        if (statusValue === 1 || statusValue === 2) {
-            toggle_btn.innerText = '停止';
-            toggle_btn.setAttribute('onclick', `stopTask('${taskId}')`);
-        } else if (statusValue === 0) {
-            toggle_btn.innerText = '启动';
-            toggle_btn.setAttribute('onclick', `startTask('${taskId}')`);
-        } else {
-            toggle_btn.innerText = '状态未知';
-            toggle_btn.setAttribute('disabled', 'true');
-        }
-        toggle_btn.style.marginRight = '8px';
-
-        const remove_task_btn = document.createElement('s-button');
-        remove_task_btn.innerText = '移除';
-        remove_task_btn.setAttribute('taskId', String(taskId));
-        remove_task_btn.setAttribute('onclick', "removeTask(this.getAttribute('taskId'))");
-        remove_task_btn.setAttribute('type', 'outlined');
-
-        operation_td.appendChild(toggle_btn);
-        operation_td.appendChild(remove_task_btn);
-
-        const table_line = document.createElement('s-tr');
-        table_line.setAttribute('task-id', String(taskId));
-
-        const task_id_td = document.createElement('s-td');
-        task_id_td.style.alignContent = 'center';
-        table_line.appendChild(task_id_td).innerText = taskId;
-
-        const username_td = document.createElement('s-td');
-        username_td.style.alignContent = 'center';
-        table_line.appendChild(username_td).innerText = username;
-        table_line.appendChild(course_tags_td);
-
-        const start_time_td = document.createElement('s-td');
-        start_time_td.style.alignContent = 'center';
-        table_line.appendChild(start_time_td).innerText = start_time;
-
-        const delay_td = document.createElement('s-td');
-        delay_td.style.alignContent = 'center';
-        delay_td.innerText = delay.replace('PT', '').replace('S', ' 秒');
-        table_line.appendChild(delay_td);
-
-        const priority_td = document.createElement('s-td');
-        priority_td.style.alignContent = 'center';
-        table_line.appendChild(priority_td).innerText = priorityMode;
-
-        const retry_td = document.createElement('s-td');
-        retry_td.style.alignContent = 'center';
-        table_line.appendChild(retry_td).innerText = retry;
-
-        const status_text_td = document.createElement('s-td');
-        status_text_td.setAttribute('task-status', '');
-        status_text_td.style.alignContent = 'center';
-        table_line.appendChild(status_text_td).innerText = statusText;
-
-        table_line.appendChild(operation_td);
-
-        table_body.appendChild(table_line);
-    }
-    globalLoading.setAttribute('showed', 'false');
-    flushTaskTableBtn.removeAttribute('disabled');
-    flushTaskTableIndicator.classList.add('hidden');
-}
-
-
-async function startTask(taskId) {
-    globalLoading.setAttribute('showed', 'true');
-    fetch(`/api/grabber/${taskId}/start`, { method: 'GET' }).then(async response => {
-        const responseData = await response.json().catch(() => null);
-        if (response.ok && responseData?.data === true) {
-            showToast(`任务 ${taskId} 已成功启动`, 'success');
-        } else if (response.ok) {
-            showToast(`任务 ${taskId} 已经处于启动状态`, 'info');
-        } else {
-            showToast(`启动任务 ${taskId} 失败: ${responseData?.message || response.statusText}`, 'error');
-        }
-    }).catch(error => {
-        showToast(`启动任务 ${taskId} 失败: ${error.message}`, 'error');
-    }).finally(() => {
-        refreshTaskStatuses();
-        globalLoading.setAttribute('showed', 'false');
-    });
-}
-
-async function stopTask(taskId) {
-    globalLoading.setAttribute('showed', 'true');
-    fetch(`/api/grabber/${taskId}/cancel`, { method: 'GET' }).then(async response => {
-        const responseData = await response.json().catch(() => null);
-        if (response.ok && responseData?.data === true) {
-            showToast(`任务 ${taskId} 已成功停止`, 'success');
-        } else if (response.ok) {
-            showToast(`任务 ${taskId} 当前没有在运行`, 'info');
-        } else {
-            showToast(`停止任务 ${taskId} 失败: ${responseData?.message || response.statusText}`, 'error');
-        }
-    }).catch(error => {
-        showToast(`停止任务 ${taskId} 失败: ${error.message}`, 'error');
-    }).finally(() => {
-        refreshTaskStatuses();
-        globalLoading.setAttribute('showed', 'false');
-    });
-}
-
-function verifyTimeFormat(timeString) {
-    const regex = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
-    const field = document.getElementById('task-start-time');
-    if (!regex.test(timeString.trim())) {
-        field.setAttribute('error', 'true');
-        return false;
-    } else {
-        field.removeAttribute('error');
-    }
-    return true;
-}
-
-async function removeTask(taskId) {
-    globalLoading.setAttribute('showed', 'true');
-    try {
-        const response = await fetch(`/api/grabber/${taskId}`, { method: 'DELETE' });
-        if (response.ok) {
-            showToast(`任务 ${taskId} 已成功移除`, 'success');
-        } else {
-            const err = await response.json().catch(() => ({ message: response.statusText }));
-            console.warn(`移除任务 ${taskId} 失败:`, err.message || response.status);
-            showToast(`移除任务 ${taskId} 失败: ${err.message || response.statusText}`, 'error');
-        }
-    } catch (error) {
-        console.error(`移除任务 ${taskId} 失败:`, error);
-        showToast(`移除任务 ${taskId} 失败: ${error.message}`, 'error');
-    } finally {
-        await flushTaskTable();
-        globalLoading.setAttribute('showed', 'false');
-    }
-}
-
-function decodeHtmlEntities(text) {
-    const textarea = document.createElement('textarea');
-    textarea.innerHTML = text;
-    return textarea.value;
-}
-
-function toggleAutoRefreshTaskTable() {
-    const delayInput = document.getElementById('task-table-auto-refresh-delay');
-    const delay = Number(delayInput.value);
-    const refreshIndicator = document.getElementById('task-table-auto-refresh-indicator');
-    const loadingIndicator = document.getElementById('task-table-auto-refresh-animation');
-
-    if (globalAutoRefreshTask) {
-        clearInterval(globalAutoRefreshTask);
-        globalAutoRefreshTask = null;
-
-        if (globalIndicatorInterval) {
-            clearInterval(globalIndicatorInterval);
-            globalIndicatorInterval = null;
-        }
-
-        refreshIndicator.classList.add('hidden');
-        loadingIndicator.classList.add('hidden');
-        refreshIndicator.value = 0;
-        currentIndicatorSteps = 0;
-    } else {
-        if (isNaN(delay)) {
-            showToast("刷新时间必须是一个数字！", 'error');
-            delayInput.focus();
-            return;
-        }
-        if (delay < 1) {
-            showToast("刷新时间必须大于等于 1 秒！", 'error');
-            delayInput.focus();
-            return;
-        }
-
-        refreshIndicator.classList.remove('hidden');
-        loadingIndicator.classList.remove('hidden');
-        refreshIndicator.max = 100;
-        refreshIndicator.value = 0;
-
-
-        currentIndicatorSteps = 0;
-        totalIndicatorStepsForCycle = delay * 10;
-
-        globalIndicatorInterval = setInterval(() => {
-            currentIndicatorSteps++;
-            let percentage = (currentIndicatorSteps / totalIndicatorStepsForCycle) * 100;
-            if (percentage > 100) {
-                percentage = 100;
-            }
-
-            refreshIndicator.value = percentage;
-        }, 100);
-
-        globalAutoRefreshTask = setInterval(() => {
-            refreshTaskStatuses();
-
-            currentIndicatorSteps = 0;
-            refreshIndicator.value = 0;
-        }, delay * 1000);
-    }
-}
-
-function moveCourseUpInList(courseId) {
-    const idToMove = String(courseId);
-    if (!Array.isArray(window.globalCourses)) {
-        console.error("globalCourses is not defined or not an array.");
-        return;
-    }
-    const index = window.globalCourses.findIndex(course => String(course.id) === idToMove);
-
-    if (index > 0) {
-        [window.globalCourses[index - 1], window.globalCourses[index]] = [window.globalCourses[index], window.globalCourses[index - 1]];
-
-        try {
-            saveData('userSelectedCourses', window.globalCourses);
-        } catch (e) {
-            console.error("Error saving selected courses to localStorage:", e);
-        }
-
-        if (typeof window.initializeSelectedCourseTable === 'function') {
-            window.initializeSelectedCourseTable();
-        } else {
-            console.error("initializeSelectedCourseTable function is not defined.");
-        }
-    }
-}
-
-function pinCourseToTopInList(courseId) {
-    const idToPin = String(courseId);
-    if (!Array.isArray(window.globalCourses)) {
-        console.error("globalCourses is not defined or not an array.");
-        return;
-    }
-    const index = window.globalCourses.findIndex(course => String(course.id) === idToPin);
-
-    if (index > 0) {
-        const [courseToPin] = window.globalCourses.splice(index, 1);
-        window.globalCourses.unshift(courseToPin);
-
-        try {
-            saveData('userSelectedCourses', window.globalCourses);
-        } catch (e) {
-            console.error("Error saving selected courses to localStorage:", e);
-        }
-
-        if (typeof window.initializeSelectedCourseTable === 'function') {
-            window.initializeSelectedCourseTable();
-        } else {
-            console.error("initializeSelectedCourseTable function is not defined.");
-        }
-    }
-}
-
-function processCourseName(name, soft = true) {
-    let formattedCourseName = "";
-    if (name && typeof name === 'string') {
-        let tempName = name;
-        while (tempName.length > MAX_COURSE_NAME_CHARS_PER_LINE) {
-            let breakPoint = tempName.lastIndexOf(' ', MAX_COURSE_NAME_CHARS_PER_LINE);
-            if (breakPoint === -1 || breakPoint < MAX_COURSE_NAME_CHARS_PER_LINE / 2) {
-                breakPoint = MAX_COURSE_NAME_CHARS_PER_LINE;
-            }
-            formattedCourseName += tempName.substring(0, breakPoint).trim() + (soft ? "<br>" : "\n");
-            tempName = tempName.substring(breakPoint).trim();
-        }
-        formattedCourseName += tempName;
-    } else {
-        formattedCourseName = name || "";
-    }
-    return decodeHtmlEntities(formattedCourseName);
-}
-
-function showToast(message, type = 'info') {
-    Toastify(
-        {
-            text: message,
-            duration: 3000,
-            close: true,
-            gravity: 'bottom',
-            position: 'right',
-            style: {
-                background: type === 'error' ? 'linear-gradient(to right, #fb7185, #ef4444)' : (type === 'success' ? 'linear-gradient(to right, #34d399, #22d3ee)' : 'linear-gradient(to right, #6366f1, #3b82f6)'),
-                borderRadius: '16px',
-            },
-            stopOnFocus: true,
-        }
-    ).showToast();
-}
-
-function saveData(key, value) {
-    fetch(`/api/storage/${key}`, {
-        method: 'PUT',
-        body: typeof value === 'object' ? JSON.stringify(value) : String(value),
-    }).then(response => {
-        if (response.ok) {
-            return true;
-        } else {
-            showToast(`保存数据失败: ${response.statusText}`, 'error');
-            return false;
-        }
-    }).catch(error => {
-        console.error(`保存数据失败: ${error.message}`);
-        showToast(`保存数据失败: ${error.message}`, 'error');
-        return false;
-    })
-}
-
-function getData(key) {
-    return fetch(`/api/storage/${key}`)
-        .then(response => {
-            if (!response.ok) {
-                return response.text().then(text => {
-                    throw new Error(`获取数据 ${key} 失败: ${response.status} ${response.statusText}${text ? ` - ${text.substring(0, 100)}...` : ''}`);
-                });
-            }
-            return response.json();
-        })
-        .then(jsonData => {
-            if (jsonData && jsonData.hasOwnProperty('data')) {
-                return jsonData.data;
-            } else {
-                return null;
-            }
-        })
-        .catch(error => {
-            console.error(`获取数据 ${key} 失败:`, error);
-            return null;
-        });
-}
-
-async function searchCourses() {
-    const searchInput = document.getElementById('search-course-input');
-    const searchTerm = searchInput.value.trim().toLowerCase();
-    const courseTableBody = document.getElementById('content-table-body');
-    const indicator = document.getElementById('search-btn-indicator');
-    const loadMoreBtn = document.getElementById('load-more-btn');
-    courseTableBody.innerHTML = ''; // 清空现有内容
-    indicator.classList.remove('hidden');
-    if (searchTerm === "") {
-        populateCourseTable(globalLoadedCourses);
-        indicator.classList.add('hidden');
-        loadMoreBtn.classList.remove('hidden');
-        return;
-    }
-
-    // const filteredCourses = globalLoadedCourses.filter(course => {
-    //     const courseName = String(course.name || '').toLowerCase();
-    //     const courseId = String(course.id || '');
-    //     const courseTeacher = String(course.teacher || '').toLowerCase();
-    //     const courseCategory = String(course.category || '').toLowerCase();
-
-    //     return courseName.includes(searchTerm) ||
-    //         courseId.includes(searchTerm) ||
-    //         courseTeacher.includes(searchTerm) ||
-    //         courseCategory.includes(searchTerm);
-    // });
-
-    if (!globalLoggedIn || !globalCurrentUsername) {
-        showToast('请先选择账号后再进行操作', 'error');
-        indicator.classList.add('hidden');
-        return;
-    }
-
-    fetch(
-        `/api/eas/courses?count=${1000}&page=1&keyword=${encodeURIComponent(searchTerm)}&username=${encodeURIComponent(globalCurrentUsername)}`,
-    ).then(response => {
-        if (response.ok) {
-            // 填充课程数据到表格
-            loadMoreBtn.classList.add('hidden');
-            response.json().then(body => {
-                const filteredCourses = body.data || [];
-                if (filteredCourses.length > 0) {
-                    populateCourseTable(filteredCourses);
-                    indicator.classList.add('hidden');
-                } else {
-                    showToast('未找到匹配的课程', 'info');
-                    indicator.classList.add('hidden');
-                }
-            })
-        }
-    }).catch(error => {
-        console.error('搜索课程失败: ', error);
-        showToast(`搜索课程失败，请稍候重试！`, 'error');
-        indicator.classList.add('hidden');
-    });
-}
-
-
-function populateCourseTable(coursesToDisplay) {
-    coursesToDisplay.forEach(course => {
-        addLineToCourseTable(
-            decodeHtmlEntities(course.name),
-            course.id,
-            course.teacher,
-            course.category,
-            course.chosen,
-            course.limit,
-            course.source,
-            course.note
+    case 'remove':
+      if (idx >= 0) list.splice(idx, 1);
+      render();
+      break;
+    case 'details': {
+      if (!found) return;
+      modal('课程安排', `<h3>${esc(found.name)}</h3><p>正在获取课程安排…</p>`);
+      const target = $('#modalTitle');
+      const lessons = await api(`/eas/courses/${id}/lessons?${query()}`);
+      if (dialog.open && target === $('#modalTitle'))
+        modal(
+          '课程安排',
+          `<div><h3>${esc(found.name)}</h3><p>${esc(found.teacher)} · 已选 ${found.chosen} / ${found.limit}</p></div>
+      <div class="details">${lessons.map((l) => `<div class="entry"><div><strong>第 ${l.week} 周 · ${l.day ? '周' + '日一二三四五六日'[l.day] : '待定'} · ${l.sessions?.length ? '第 ' + esc(l.sessions.join('、')) + ' 节' : '节次待定'}</strong><small>${esc(l.location || '地点待定')} · ${esc(l.teachers.join('、'))}</small></div></div>`).join('') || '<p>暂未公布上课安排</p>'}</div>`,
         );
-    });
-}
-
-function onDelayChange(element) {
-    const value = element.value;
-    if (isNaN(value) || value < 0.5) {
-        element.value = 0.5;
-        showToast('抢课延迟不能小于 0.5 秒，已自动调整为 0.5 秒');
+      break;
     }
+    case 'more':
+      await lookup(currentPage + 1, keyword);
+      break;
+    case 'schedule':
+      schedule();
+      break;
+    case 'edit':
+      schedule(t);
+      break;
+    case 'start':
+      confirmAction(
+        '确认启动任务',
+        mask(user) +
+          (t.value.config.start_at
+            ? ' 将于 ' + formatTime(t.value.config.start_at)
+            : ' 将在确认后立即') +
+          ' 提交选课申请。课程包括 ' +
+          t.value.courses.map((c) => c.name + '（' + c.teacher + '）').join('、') +
+          '。请保持本机程序运行。',
+        '确认启动',
+        () => taskOp(id, 'start'),
+      );
+      break;
+    case 'stop':
+      await taskOp(id, 'cancel');
+      break;
+    case 'delete':
+      confirmAction(
+        '删除任务',
+        '删除本地任务不会退选已经选中的课程。',
+        '删除',
+        () => taskOp(id, ''),
+        true,
+      );
+      break;
+    case 'reset':
+      confirmAction('重置任务', '重置会恢复全部待选课程，请先核对教务系统的实际选课结果。', '重置', () =>
+        taskOp(id, 'reset'),
+      );
+      break;
+    case 'confirm':
+      await confirmed();
+      break;
+  }
 }
-
-function onAccountChipClicked(element) {
-    const container = document.getElementById("account-added-container")
-    const chips = container.querySelectorAll("s-chip")
-    if (!element.checked) {
-        chips.forEach((chip) => {
-            if (chip != element) {
-                chip.setAttribute("checked", false) // 清理其他选项的选中状态
-            }
-        })
-        globalCurrentUsername = element.getAttribute("account-name")
-        globalLoggedIn = true
-        document.getElementById("task-account").value = globalCurrentUsername
-        document.getElementById('content-no-content-tip').classList.add('hidden')
-        flushCoursesTable()
-    } else {
-        globalCurrentUsername = ""
-        globalLoggedIn = false
-        document.getElementById("task-account").value = "未选择，请先到课程列表页面选择账号"
-    }
+async function submit(form) {
+  const fd = new FormData(form);
+  if (form.id === 'login') {
+    const username = fd.get('username').trim();
+    if (!username) throw Error('请输入学号');
+    form.elements.password.value = '';
+    await api('/account/', 'POST', { username, password: fd.get('password') });
+    user = username;
+    resetSearch();
+    dialog.close();
+    await refresh();
+    go('home');
+    toast('登录成功，已检查教务会话');
+  } else if (form.id === 'lookup') {
+    await lookup(1, fd.get('keyword').trim());
+  } else if (form.id === 'schedule') {
+    const id = form.dataset.id,
+      editing = id !== '';
+    const start = fd.get('mode') === 'timed' ? new Date(fd.get('time')) : null;
+    if (start && (!Number.isFinite(+start) || start <= new Date())) throw Error('请选择未来的开始时间');
+    const courses = editing ? myTasks().find((t) => t.key === Number(id)).value.courses : plan();
+    const config = {
+      delay: Number(fd.get('delay')),
+      retry: fd.has('retry'),
+      priority_mode: fd.has('priority'),
+      start_at: start?.toISOString() || null,
+    };
+    await api('/grabber/' + id, editing ? 'PUT' : 'POST', { username: user, courses, config });
+    dialog.close();
+    await refresh();
+    go('tasks');
+    toast('已保存，请确认启动任务');
+  }
 }
-
-async function getAccountList() {
-    fetch("/api/account").then(resp => {
-        if (resp.ok) {
-            resp.json().then(data => {
-                populateAccountChips(data?.data || [])
-            })
-        }
-    })
-}
-
-async function deleteAccount(username) {
-    fetch(`/api/account/?username=${username}`, {
-        method: 'DELETE',
-    }).then(resp => {
-        if (resp.ok) {
-            showToast(`账号 ${username} 已删除`, 'success')
-            getAccountList()
-        } else {
-            resp.json().then(data => {
-                showToast(`账号删除失败: ${data.message || resp.statusText}`, "error")
-            }).catch(() => {
-                showToast(`账号删除失败: ${resp.statusText}`, "error")
-            })
-        }
-    })
-}
-
-function populateAccountChips(accounts) {
-    const container = document.getElementById("account-added-container")
-    // 清理所有 s-chip
-    container.querySelectorAll("s-chip").forEach((chip) => {
-        chip.remove()
-    })
-    const accountTips = document.getElementById("account-added-container-tips")
-    accountTips.style.display = accounts.length > 0 ? 'none' : ''
-
-    if (!accounts.some((account) => account.username === globalCurrentUsername)) {
-        globalCurrentUsername = ""
-        globalLoggedIn = false
-        document.getElementById("task-account").value = "未选择，请先到课程列表页面选择账号"
-    }
-
-    accounts.forEach((account) => {
-        chip = `<s-chip account-name="${account.username}" clickable="true" onclick="onAccountChipClicked(this)">
-                    <s-icon slot="start">
-                    <svg t="1784795594199" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="3946" width="200" height="200"><path d="M515.131392 563.202048c155.492352 0 281.544704-126.075904 281.544704-281.544704 0-155.492352-126.053376-281.544704-281.544704-281.544704-155.497472 0-281.547776 126.052352-281.547776 281.544704C233.58464 437.126144 359.634944 563.202048 515.131392 563.202048zM643.106816 359.1424c0 0-6.398976 101.680128-131.175424 101.680128-124.777472 0-124.777472-101.680128-124.777472-101.680128L643.106816 359.1424zM515.131392 614.391808c-332.112896 0-409.522176 170.066944-409.522176 409.496576l819.04128 0C924.650496 783.058944 848.638976 614.391808 515.131392 614.391808z" fill="#231815" p-id="3947"></path></svg>
-                    </s-icon>
-                    <s-icon-button slot="action" onclick="event.stopPropagation(); deleteAccount('${account.username}')">
-                        <s-icon name="close"></s-icon>
-                    </s-icon-button>
-                    ${account.username}
-                </s-chip>`
-        container.insertAdjacentHTML('beforeend', chip)
-    })
-}
-
-function addAccount() {
-    const accountInput = document.getElementById("username-input")
-    const accountName = accountInput.value.trim()
-    const passwordInput = document.getElementById("password-input")
-    const password = passwordInput.value.trim()
-    const addAccountBtn = document.getElementById("add-account-btn")
-    const addAccountBtnLoading = document.getElementById("add-account-btn-loading")
-    addAccountBtn.setAttribute("disabled", "true")
-    addAccountBtnLoading.classList.remove("hidden")
-    if (accountName === "") {
-        showToast("账号名称不能为空", "error")
-        addAccountBtn.removeAttribute("disabled")
-        addAccountBtnLoading.classList.add("hidden")
-        return
-    }
-    fetch("/api/account", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ username: accountName, password: password })
-    }).then(resp => {
-        if (resp.ok) {
-            showToast("账号添加成功", "success")
-            accountInput.value = ""
-            passwordInput.value = ""
-            getAccountList()
-        } else {
-            resp.json().then(data => {
-                showToast(`账号添加失败: ${data.message || resp.statusText}`, "error")
-            }).catch(() => {
-                showToast(`账号添加失败: ${resp.statusText}`, "error")
-            })
-        }
-    }).catch(error => {
-        console.error("添加账号失败:", error)
-        showToast(`添加账号失败: ${error.message || error}`, "error")
-    })
-        .finally(() => {
-            addAccountBtn.removeAttribute("disabled")
-            addAccountBtnLoading.classList.add("hidden")
-        })
-}
-
-
-document.addEventListener('DOMContentLoaded', () => {
-    initialize();
+document.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target,
+    btn = form.querySelector('button:not([type=button])');
+  if (btn.disabled) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.textContent = '处理中…';
+  if (dialog.open) $('#alert').hidden = true;
+  try {
+    await submit(form);
+  } catch (err) {
+    showError(err);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
 });
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-act]');
+  if (!b || b.disabled) return;
+  b.disabled = true;
+  const old = b.innerHTML;
+  if (b.dataset.act === 'check') b.textContent = '正在检查…';
+  try {
+    await handle(b.dataset.act, Number(b.dataset.id));
+  } catch (err) {
+    showError(err);
+  } finally {
+    b.disabled = false;
+    if (b.dataset.act === 'check') b.innerHTML = old;
+  }
+});
+dialog.addEventListener('close', () => {
+  if (!dialog.open) {
+    $('#modalContent').replaceChildren();
+    confirmed = null;
+  }
+});
+async function poll() {
+  if (pollBusy || loading || dialog.open) return;
+  pollBusy = true;
+  const prev = JSON.stringify([accounts, tasks]);
+  try {
+    await refresh();
+    if (!dialog.open && (prev !== JSON.stringify([accounts, tasks]) || !page.children.length)) {
+      if (screen === 'home' || screen === 'tasks' || !user || !page.children.length) render();
+      else shell();
+    }
+  } catch (e) {
+    if (!page.children.length) showError(e);
+  } finally {
+    pollBusy = false;
+  }
+}
+render();
+poll();
+setInterval(poll, 4500);

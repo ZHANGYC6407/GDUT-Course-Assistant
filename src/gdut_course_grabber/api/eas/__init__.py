@@ -1,20 +1,20 @@
+# 课序 · Modified 2026-12-31 from GDUTMeow/gdut-course-grabber v3.5.1
 """
 提供教务系统相关 API。
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from gdut_course_grabber.api.types import ApiResponse
 from gdut_course_grabber.api.utils.account import AccountDep
 from gdut_course_grabber.models import Course, Lesson
-from gdut_course_grabber.utils.eas import EasClient
 
 router = APIRouter()
 
 
 @router.get("/courses")
 async def get_courses(
-    account: AccountDep, count: int = 10, page: int = 1, keyword: str = ""
+    account: AccountDep, count: int = Query(10, ge=1, le=100), page: int = Query(1, ge=1), keyword: str = ""
 ) -> ApiResponse[list[Course]]:
     """
     获取公选课课程列表路由。

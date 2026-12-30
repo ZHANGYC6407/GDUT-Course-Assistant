@@ -188,3 +188,11 @@ openapi.json
 
 # MacOS Shit
 *.DS_Store
+
+# Local account and runtime state
+account.json
+grabber.json
+logs/
+*.har
+*.cookies
+*.zip

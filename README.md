@@ -1,115 +1,60 @@
+# 课序 · GDUT Course Assistant
 
-<div align="center">
-<img src="https://assets.bili33.top/img/Github/GDUTCourseGrabber/favicon.png" height="200px">
-<br>
-<h1>GDUTCourseGrabber</h1>
-</div>
+用于 Windows 的广东工业大学选课助手。可以浏览公选课、查看上课安排、按优先级整理清单，并在指定时间执行已确认的选课任务。
 
-## 快速上手
+**本项目由 [GDUTMeow/gdut-course-grabber v3.5.1](https://github.com/GDUTMeow/gdut-course-grabber/tree/v3.5.1) 修改而来。** 由 [ZHANGYC6407](https://github.com/ZHANGYC6407) 独立维护，版本号仅适用于此仓库。项目与原维护团队及广东工业大学均无官方隶属关系。
 
-> [!important]
->
-> 程序有以下三种运行方式
->
-> - **二进制文件运行（推荐！！！）：去 RELEASE 页面下载正确的系统及架构的文件，解压后打开即可**
-> - Docker 运行：`docker run --name gdut-course-grabber -p 5000:5000 gamernotitle/gdut-course-grabber`
-> - 源码运行：`pip install pdm && pdm sync && python -m gdut_course_grabber`
+[下载 Windows x64 版](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/releases/tag/v4.0.0) · [本版源码](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/tree/v4.0.0) · [修改与署名](NOTICE.md) · [报告问题](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/issues)
 
-> [!warning]
->
-> **在完成下面的所有配置后，不要再刷新/重新登录教务系统，会导致原来的 JSESSIONID 失效，请求未授权；也不要过早地添加任务，JSESSIONID 会过期！**
+![课序概览，包含选课清单、会话状态和定时任务](docs/overview.png)
 
-首先，我们先访问教务系统
+## 快速使用
 
-[广东工业大学教学管理系统](https://jxfw.gdut.edu.cn/)
+1. 在发布页下载 `GDUT-Course-Assistant-v4.0.0-Windows-x64.zip`，解压到单独目录。双击 `GDUTCourseAssistant.exe`，保留控制台窗口。若浏览器没有自动打开，复制控制台中的本地地址。
+2. 点击“登录教务系统”，使用本人学号和统一认证密码。助手会通过只读课程查询确认登录。无需另开教务网页或粘贴 Cookie。
+3. 在“课程浏览”中搜索课程名称，点击课程查看上课安排。点击“加入”后进入“选课清单”，用上下箭头调整顺序。
+4. 点击“创建任务”，选择定时或手动启动。定时时间按电脑本地时区显示。**保存只创建任务，还要在“定时任务”中点击“启动”并确认。** 手动任务确认后会立即检查会话并尝试提交。
+5. 在任务卡片查看每门课的处理结果。需要停止时点“停止”。删除任务不会退课。提交结果不明确时，请先到教务系统核对课表。
 
-### 登录并添加课程
+请遵守学校选课规定。仅在允许的时间和范围内使用，最终结果以教务系统为准。
 
-打开程序后，上方有登陆框，在里面输入你的用户名和密码，点击「添加账号」按钮进行账号添加
+## 会话续期与定时运行
 
-![](./img/msedge_DWQhU10qCe.png)
+- 助手接收服务器签发的新 Cookie。查询课程或预检明确返回登录失效时，会通过统一认证尝试重新登录一次，随后重试原只读请求。会话详情展示上次检查时间和重新认证次数。次数只统计重新认证后查询成功的情况。
+- 定时任务提前 **5 分钟**做一次只读预检。不足 5 分钟时立即预检，再等到指定时刻执行。提交前距离上次成功检查超过 60 秒会重新检查。等待期间不会定时向学校发送保活请求。
+- 验证码、短信确认或再次认证失败时需人工处理。网络超时、返回异常或提交结果未知时，请核对实际课表。助手不会自动重复提交结果不明的请求。
+- 启用有限重试时，若教务系统明确回复未到选课时间，单门课程最多再试两次，至少间隔 5 秒和 10 秒。若预检遇到临时网络错误，且计划开始前仍有足够时间，可在 10 秒后再检查一次。
+- 同一账号只能启动一个任务。按优先级模式会先处理前一门课程的有限重试。普通模式会按顺序处理其余课程再回到需重试的课程。
+- 请保持电脑唤醒、联网，避免在其他设备上重新登录。超过计划开始时间 1 分钟仍未开始的任务需要重新设置时间。实时会话策略由学校决定，无法保证隔夜执行或选课成功。
 
-账号添加后，下面会出现已添加的账号列表，点击对应的纸片会进行登录，并获取课程信息
+## 本地数据
 
-![](./img/msedge_1fkypAJ6fu.png)
+本版服务仅监听 `127.0.0.1`。账号、密码、会话和任务只在程序运行期间保留，不导入旧版的账号或配置。**关闭控制台或重启电脑会清空这些信息。** 未保存为任务的选课清单仅存在于当前页面，刷新页面后会清空。主题偏好由浏览器保存。
 
-在下方选择自己想要的课程，点击「添加到列表」；点击查看详情可以查看这门课程的详细信息（包括 `课程名称`、`授课学期`、`授课周次`、`授课星期`、`授课内容类型`、`授课地点`、`授课教师`、`授课节次`）
+仅在自己的可信电脑上运行。即使只监听本机，也应避免让其他本地程序或用户访问运行中的助手。请勿在问题反馈中附上密码、学号、Cookie、登录票据或完整日志。
 
-点击列表最底下的「加载更多」按钮，可以载入更多的课程，当然你也可以修改分页大小，使得每次加载的课程增多
+## 从源码运行
 
-### 添加任务
+使用 Windows x64、Git 和 Python 3.11。下列命令在项目根目录的 PowerShell 中执行。依赖清单固定了本版测试的版本，安装需要访问 PyPI 和 GitHub。
 
-添加完毕自己想要的课程后，在左侧的导航栏点击「任务添加」选项
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:PYTHONPATH = "src"
+.\.venv\Scripts\python.exe -m gdut_course_grabber
+```
 
-![](./img/msedge_Kw0mLE2dQI.png)
+`--port 5000` 可以指定本地端口，`--no-browser` 关闭自动打开浏览器，`--self-test` 执行离线资源和接口自检。
 
-在此处会显示你已经添加的课程列表，你可以在这里进行移除；确认选择的课程与对应的账号是正确的后，修改「任务开始时间」和「抢课延迟」
+### 测试与打包
 
-- 任务开始时间是指什么时候开始发送抢课请求，格式必须为 `YYYY-MM-DD HH:mm:SS`（不懂的自己去了解，这不是程序使用问题的范畴），例如填入 `2024-09-01 12:00:00`，那么程序会在 2024 年 9 月 1 日的中午 12:00 整开始发送抢课请求
-- 抢课延迟是每一轮抢课后休息多久，单位为 `秒`，越低延迟越短，对电脑和网络的要求就越高，对服务器的压力也越大
-- 自动重试指的是抢课失败是否自动进行重试
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\scripts\build.ps1
+```
 
-确认好上面的内容后，点击添加任务按钮，即可将任务添加到任务列表中
+测试使用模拟认证、模拟响应和本地回环服务，不连接真实教务账号。构建脚本生成 `dist` 内的单文件程序、Windows 压缩包和 SHA-256 校验值。发布版未使用代码签名证书。若需验证下载内容，可用 `Get-FileHash` 计算压缩包的 SHA-256，与同一发布页的 `SHA256SUMS.txt` 比对。
 
-### 启动任务
+## 来源与许可
 
-点击导航栏的「任务状态」，进入任务列表
-
-在此处会显示你刚刚添加的任务的一些信息，如学号、已选课程等，点击已选课程的纸片可以查看对应的课程信息
-
-![](./img/msedge_fkytof3I3Z.png)
-
-其中状态有如下的三种
-
-- `空闲/完成`：表示任务添加了未开始，或者任务已经完成
-- `等待开始`：表示当前时间还没有到你设定的开始时间，任务在等待中
-- `正在进行`：表示当前时间已经到达了你设定的开始时间，程序正在抢课
-
-当状态为空闲/完成时，按钮内容显示为「启动」，点击按钮可以开始任务；等待开始/正在进行时，按钮显示为「停止」，点击按钮可以终止任务。
-
-此外，在已选课程的那一列，点击对应的课程，会获取课程的详细信息，并弹出与第一步中点击「查看详情」按钮显示的内容类似的课程详细信息窗口，你可以借此确认你的课程
-
-### 高级设置
-
-#### 启动选项
-
-你可以在启动程序的时候传入启动参数来进行更多的操作
-
-- `--port PORT, -p PORT` 设定程序监听的端口
-- `--publish, --P` 允许程序被外部访问
-
-#### 优先模式
-
-在 `任务添加` 页面添加任务的时候，可以选择是否开启优先模式
-
-在优先模式下，程序会死磕前面的课程，除非前面的课程无法被选取，才会继续下面的课程。非优先模式下，程序会按照列表顺序进行抢课。
-
-简而言之言而总之：优先模式是「单曲循环」，非优先模式是「列表循环」。默认设置为非优先模式
-
-## 贡献
-
-我们欢迎任何想要让此项目持久地发展下去的开源 Coder 为此项目贡献代码，为了更好地管理版本和发行，请在 `dev` 分支上进行修改后，提交 PR 到 `dev` 分支上，`v3` 分支只用于发行，一般来说会比我们平常修改的 `dev` 分支慢上几个到几十个 commit。所以如果你要为本项目做出贡献，请尝试在 `dev` 分支上进行修改，在此向各位表示感谢
-
-## Contributors
-
-### Main Contributors
-
-<div align="center">
-
-| <a href="https://github.com/GamerNoTitle" title="GamerNoTitle"><img src="https://avatars.githubusercontent.com/u/28426291?v=4" width="100px;" alt="GamerNoTitle" style="border-radius: 100%;" /></a> | <a href="https://github.com/ricky8955555" title="ricky8955555"><img src="https://avatars.githubusercontent.com/u/24487646?v=4" width="100px;" alt="ricky8955555" style="border-radius: 100%;" /></a> | <a href="https://github.com/KeqingMoe" title="KeqingMoe"><img src="https://avatars.githubusercontent.com/u/59642397?v=4" width="100px;" alt="KeqingMoe" style="border-radius: 100%;" /></a> | <a href="https://github.com/Ron-1337" title="Ron-1337"><img src="https://avatars.githubusercontent.com/u/53028934?v=4" width="100px;" alt="Ron-1337" style="border-radius: 100%;" /></a> | <a href="https://github.com/Caramel-Tea" title="Caramel-Tea"><img src="https://avatars.githubusercontent.com/u/194370561?v=4" width="100px;" alt="Caramel-Tea" style="border-radius: 100%;" /></a> |
-| :----------------------------------------------------------: | :----------------------------------------------------------: | :----------------------------------------------------------: | :----------------------------------------------------------: | :----------------------------------------------------------: |
-|  [GamerNoTitle (Pesy Wu)](https://github.com/GamerNoTitle)   |  [ricky8955555 (Phrinky)](https://github.com/ricky8955555)   |     [KeqingMoe (時雨てる)](https://github.com/KeqingMoe)      |        [Ron-1337 (Ron)](https://github.com/Ron-1337)         | [Caramel-Tea (焦茶染香)](https://github.com/Caramel-Tea)  |
-
-</div>
-
-### All Contributors
-
-<a href="https://github.com/GDUTMeow/gdut-course-grabber/graphs/contributors">
-  <img src="https://stg.contrib.rocks/image?repo=GDUTMeow/gdut-course-grabber" />
-</a>
-
-## Credit
-
-<https://github.com/FoyonaCZY/GDUT_GrabCourse>
-
-<https://tieba.baidu.com/p/9023794849>
+沿用 [AGPL-3.0](LICENSE)。感谢原作者和贡献者。依赖 [GDUTMeow/gduter-py](https://github.com/GDUTMeow/gduter-py/tree/66472a86093785680e6abde75d3ca2d92eccc4b7) 完成统一认证。界面导航参考 [Apple 人机界面指南](https://developer.apple.com/design/human-interface-guidelines/sidebars)，图标使用 [Lucide](static/img/LUCIDE-LICENSE.txt)。第三方许可见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。

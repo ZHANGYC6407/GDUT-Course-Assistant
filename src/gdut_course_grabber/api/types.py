@@ -1,98 +1,24 @@
-"""
-提供用于 API 返回的类型。
-"""
-
+# 课序 · Modified 2026-12-31 from GDUTMeow/gdut-course-grabber v3.5.1
 from enum import StrEnum, auto
-from typing import Any, Sequence
-
+from typing import Generic, TypeVar
 from pydantic import BaseModel
+
+T = TypeVar("T")
+K = TypeVar("K")
+V = TypeVar("V")
 
 
 class ErrorKind(StrEnum):
-    """
-    错误类型。
-    """
-
-    UNEXPECTED = auto()
-    """
-    非预期错误。
-    """
-
     VALIDATION = auto()
-    """
-    校验错误。
-    """
-
     ENTITY_NOT_FOUND = auto()
-    """
-    未找到指定实体。
-    """
-
-    AUTHORIZATION = auto()
-    """
-    认证错误。
-    """
 
 
-class ApiResponse[T](BaseModel):
-    """
-    API 响应。
-    """
-
+class ApiResponse(BaseModel, Generic[T]):
     error: ErrorKind | None = None
-    """
-    错误，若成功则为 `None`。
-    """
-
     message: str = ""
-    """
-    消息。
-    """
-
     data: T
-    """
-    响应数据。
-    """
 
 
-class ValidationError(BaseModel):
-    """
-    校验错误。
-    """
-
-    body: Any
-    """
-    请求体。
-    """
-
-    errors: Sequence[Any]
-    """
-    错误。
-    """
-
-
-class EntityNotFound[T](BaseModel):
-    """
-    未找到指定实体。
-    """
-
-    request: T
-    """
-    请求内容。
-    """
-
-
-class KeyValuePair[K, V](BaseModel):
-    """
-    键值对。
-    """
-
+class KeyValuePair(BaseModel, Generic[K, V]):
     key: K
-    """
-    键。
-    """
-
     value: V
-    """
-    值。
-    """

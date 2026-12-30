@@ -1,16 +1,4 @@
-"""
-提供账号管理器上下文。
-"""
-
-from gdut_course_grabber.context.path import platform_dirs
+# 课序 · Modified 2026-12-31 from GDUTMeow/gdut-course-grabber v3.5.1
 from gdut_course_grabber.utils.account import AccountHub
 
-__all__ = ["account_hub"]
-
-_PATH = platform_dirs.user_data_path / "account.json"
-
-
-account_hub = AccountHub(_PATH)
-"""
-账号管理器。
-"""
+account_hub = AccountHub()

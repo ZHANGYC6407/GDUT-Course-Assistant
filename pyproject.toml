@@ -1,7 +1,7 @@
 [project]
-name = "GDUTCourseGrabber"
-version = "3.5.1"
-description = "广东工业大学（GDUT）抢课助手，发挥计算机的力量，让你抢课解放双手，快人一步"
+name = "gdut-course-assistant"
+version = "4.0.0"
+description = "课序 · 基于 GDUTCourseGrabber v3.5.1 的独立社区版"
 authors = [
     { name = "Ricky8955555", email = "rkmiao@duck.com" },
     { name = "Pesy Wu", email = "GamerNoTitle@outlook.com" },
@@ -9,13 +9,12 @@ authors = [
     { name = "keqingmoe", email = "me@keqing.moe" },
 ]
 dependencies = [
-    "fastapi[standard]~=0.115.0",
+    "fastapi~=0.115.0",
     "httpx~=0.28.0",
-    "platformdirs~=4.0",
     "uvicorn>=0.40.0",
-    "gduter-py @ git+https://github.com/GDUTMeow/gduter-py",
+    "gduter-py @ git+https://github.com/GDUTMeow/gduter-py@66472a86093785680e6abde75d3ca2d92eccc4b7",
 ]
-requires-python = "==3.12.*"
+requires-python = ">=3.11,<3.13"
 readme = "README.md"
 license = { text = "AGPL-3.0" }
 
@@ -23,7 +22,7 @@ license = { text = "AGPL-3.0" }
 pack = ["pyinstaller>=6.14.1"]
 
 [dependency-groups]
-dev = ["black>=24.10.0", "isort>=5.13.2", "pylint>=3.3.3"]
+dev = ["pytest>=8.0"]
 
 [tool.black]
 line-length = 100
@@ -35,5 +34,6 @@ max-line-length = 100
 line_length = 100
 profile = "black"
 
-[tool.uv.sources]
-gduter-py = { git = "https://github.com/GDUTMeow/gduter-py.git" }
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+asyncio_default_fixture_loop_scope = "function"
