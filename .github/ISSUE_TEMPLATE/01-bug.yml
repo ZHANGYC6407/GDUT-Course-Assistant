@@ -1,0 +1,49 @@
+name: 报告使用问题
+description: 反馈启动、课程查询、界面或任务状态异常。
+title: "[问题] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里的内容将公开。** 请勿上传学号、个人课表、密码、Cookie、请求网址、完整日志或抓包。
+        安全漏洞请改用[私密报告](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/security/advisories/new)。
+  - type: input
+    id: version
+    attributes:
+      label: 软件版本和运行环境
+      placeholder: 例如 v4.0.0，Windows 11 x64，Edge，发布页下载的 EXE
+    validations:
+      required: true
+  - type: dropdown
+    id: feature
+    attributes:
+      label: 出错环节
+      options:
+        - 下载或启动
+        - 登录或会话检查
+        - 课程浏览和清单
+        - 定时任务
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 当时做了什么
+      description: 根据已经发生的情况描述即可。无需再次提交选课，也无需提供真实账号。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期结果与实际表现
+      description: 可附一句脱敏后的提示。请勿上传包含个人信息的截图。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公开前检查
+      options:
+        - label: 我已确认内容不含个人信息、登录凭据或会话数据。
+          required: true

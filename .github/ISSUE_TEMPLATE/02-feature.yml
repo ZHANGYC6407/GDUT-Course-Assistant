@@ -1,0 +1,22 @@
+name: 提出改进建议
+description: 分享使用场景和希望改进的地方。
+title: "[建议] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请用虚构数据描述场景，不要附上个人课表、账号或网络请求记录。
+  - type: textarea
+    id: context
+    attributes:
+      label: 目前遇到什么困难
+      description: 说明在什么环节遇到问题，以及它对你的操作有什么影响。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 希望怎样改进
+      placeholder: 例如在启动确认框更醒目地标注课程数量，避免把多门课误当成互斥备选。
+    validations:
+      required: true

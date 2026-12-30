@@ -1,60 +1,59 @@
-# 课序 · GDUT Course Assistant
+<p align="center">
+  <img src="static/img/mark.svg" width="76" alt="">
+</p>
+<h1 align="center">课序 · GDUT Course Assistant</h1>
+<p align="center">广东工业大学选课助手 · 非官方社区版 · Windows x64</p>
 
-用于 Windows 的广东工业大学选课助手。可以浏览公选课、查看上课安排、按优先级整理清单，并在指定时间执行已确认的选课任务。
+<p align="center">
+  <a href="https://github.com/ZHANGYC6407/GDUT-Course-Assistant/releases/latest"><strong>下载最新版</strong></a>　·　
+  <a href="docs/guide.md">使用指南</a>　·　
+  <a href="DISCLAIMER.md">免责声明</a>　·　
+  <a href="PRIVACY.md">隐私说明</a>　·　
+  <a href="LICENSE">AGPL-3.0</a>
+</p>
 
-**本项目由 [GDUTMeow/gdut-course-grabber v3.5.1](https://github.com/GDUTMeow/gdut-course-grabber/tree/v3.5.1) 修改而来。** 由 [ZHANGYC6407](https://github.com/ZHANGYC6407) 独立维护，版本号仅适用于此仓库。项目与原维护团队及广东工业大学均无官方隶属关系。
+课序在本机运行，可以查询公选课、查看上课安排、整理选课清单，并按你确认的时间提交选课申请。由 [ZHANGYC6407](https://github.com/ZHANGYC6407) 在 [GDUTMeow/gdut-course-grabber v3.5.1](https://github.com/GDUTMeow/gdut-course-grabber/tree/v3.5.1) 基础上独立维护。
 
-[下载 Windows x64 版](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/releases/tag/v4.0.0) · [本版源码](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/tree/v4.0.0) · [修改与署名](NOTICE.md) · [报告问题](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/issues)
+> [!IMPORTANT]
+> **确认启动会向教务系统提交真实申请。** 请先查阅[学校教务处](https://jwc.gdut.edu.cn/)当期选课通知。仅使用本人账号，在学校允许的范围内操作。若当期规则禁止或未明确允许自动提交，请使用教务系统手动选课。
+>
+> **清单里的每门课都可能被选中。** 优先模式只改变处理顺序。若两门课只想选一门，清单里只保留要提交的那一门。
 
-![课序概览，包含选课清单、会话状态和定时任务](docs/overview.png)
+![课序首页，显示选课清单、会话检查结果和定时任务](docs/overview.png)
 
-## 快速使用
+## 第一次使用
 
-1. 在发布页下载 `GDUT-Course-Assistant-v4.0.0-Windows-x64.zip`，解压到单独目录。双击 `GDUTCourseAssistant.exe`，保留控制台窗口。若浏览器没有自动打开，复制控制台中的本地地址。
-2. 点击“登录教务系统”，使用本人学号和统一认证密码。助手会通过只读课程查询确认登录。无需另开教务网页或粘贴 Cookie。
-3. 在“课程浏览”中搜索课程名称，点击课程查看上课安排。点击“加入”后进入“选课清单”，用上下箭头调整顺序。
-4. 点击“创建任务”，选择定时或手动启动。定时时间按电脑本地时区显示。**保存只创建任务，还要在“定时任务”中点击“启动”并确认。** 手动任务确认后会立即检查会话并尝试提交。
-5. 在任务卡片查看每门课的处理结果。需要停止时点“停止”。删除任务不会退课。提交结果不明确时，请先到教务系统核对课表。
+1. **下载并解压。** 在 [v4.0.0 发布页](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/releases/tag/v4.0.0) 下载文件名以 `Windows-x64.zip` 结尾的压缩包。[核对 SHA-256](docs/guide.md#下载与校验) 后解压到新目录，双击 `GDUTCourseAssistant.exe`。
+2. **登录并核对课程。** 保留控制台窗口，在本机页面登录学校统一认证账号。搜索课程，点击名称查看上课安排，核对课程编号、教师和时间后加入清单。无需手动填写 Cookie。
+3. **保存再启动。** 在“选课清单”里创建任务。保存后到“定时任务”点击“启动”，再次核对账号、课程和本机时间。手动任务在确认后立即检查登录并尝试提交。
+4. **核对结果。** 查看每门课的处理结果，并到教务系统确认最终课表。若显示“结果待确认”，先查课表，再决定是否重置。
 
-请遵守学校选课规定。仅在允许的时间和范围内使用，最终结果以教务系统为准。
+> [!WARNING]
+> **关闭网页不会停止已启动的任务。** 请在任务页点“停止”。停止无法撤回已送出的申请，删除任务也不会退课。退出控制台会终止本机程序，清空登录状态和任务。
 
-## 会话续期与定时运行
+## 自动续期能做什么
 
-- 助手接收服务器签发的新 Cookie。查询课程或预检明确返回登录失效时，会通过统一认证尝试重新登录一次，随后重试原只读请求。会话详情展示上次检查时间和重新认证次数。次数只统计重新认证后查询成功的情况。
-- 定时任务提前 **5 分钟**做一次只读预检。不足 5 分钟时立即预检，再等到指定时刻执行。提交前距离上次成功检查超过 60 秒会重新检查。等待期间不会定时向学校发送保活请求。
-- 验证码、短信确认或再次认证失败时需人工处理。网络超时、返回异常或提交结果未知时，请核对实际课表。助手不会自动重复提交结果不明的请求。
-- 启用有限重试时，若教务系统明确回复未到选课时间，单门课程最多再试两次，至少间隔 5 秒和 10 秒。若预检遇到临时网络错误，且计划开始前仍有足够时间，可在 10 秒后再检查一次。
-- 同一账号只能启动一个任务。按优先级模式会先处理前一门课程的有限重试。普通模式会按顺序处理其余课程再回到需重试的课程。
-- 请保持电脑唤醒、联网，避免在其他设备上重新登录。超过计划开始时间 1 分钟仍未开始的任务需要重新设置时间。实时会话策略由学校决定，无法保证隔夜执行或选课成功。
+定时任务提前 **5 分钟**检查登录状态。查询或预检收到明确的会话失效提示时，助手尝试一次统一认证，使用服务器签发的新会话重试读取。等待期间不会持续向学校发送保活请求。
 
-## 本地数据
+| 看到的状态 | 建议操作 |
+| --- | --- |
+| 检查通过 | 查看检查时间。网络或登录状态随后仍可能变化。 |
+| 需要验证 | 按学校要求本人完成验证，再检查会话。 |
+| 连接超时 | 检查网络。仅凭超时无法判断 `JSESSIONID` 是否过期。 |
+| 结果待确认 | 核对教务课表，避免重复提交。 |
 
-本版服务仅监听 `127.0.0.1`。账号、密码、会话和任务只在程序运行期间保留，不导入旧版的账号或配置。**关闭控制台或重启电脑会清空这些信息。** 未保存为任务的选课清单仅存在于当前页面，刷新页面后会清空。主题偏好由浏览器保存。
+v4.0.0 已完成离线测试和 Windows 打包自检，尚未使用真实教务账号验证隔夜续期或实际选课。请保持电脑唤醒、联网，并预留手动处理时间。详见[定时、重试与常见问题](docs/guide.md)。
 
-仅在自己的可信电脑上运行。即使只监听本机，也应避免让其他本地程序或用户访问运行中的助手。请勿在问题反馈中附上密码、学号、Cookie、登录票据或完整日志。
+## 隐私与反馈
 
-## 从源码运行
+本版只监听 `127.0.0.1`。助手在运行期间使用账号凭据完成统一认证，不主动把密码或会话写入账号文件。请使用可信的个人电脑，勿将本地端口转发给他人。详见[数据处理与隐私说明](PRIVACY.md)。
 
-使用 Windows x64、Git 和 Python 3.11。下列命令在项目根目录的 PowerShell 中执行。依赖清单固定了本版测试的版本，安装需要访问 PyPI 和 GitHub。
+- [反馈普通问题或功能建议](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/issues/new/choose) · 只提供脱敏信息，切勿上传学号、Cookie、请求地址或完整日志。
+- [私密报告安全漏洞](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/security/advisories/new) · 请先阅读[安全说明](SECURITY.md)。
+- [源码运行、测试和贡献](CONTRIBUTING.md) · [获取 v4.0.0 对应源码](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/tree/v4.0.0)
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-$env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m gdut_course_grabber
-```
+## 免责声明与开源许可
 
-`--port 5000` 可以指定本地端口，`--no-browser` 关闭自动打开浏览器，`--self-test` 执行离线资源和接口自检。
+项目由社区独立维护，未经学校或上游团队官方发布。软件按现状提供，不保证可用性、准时执行、会话有效期或选课成功。请以学校规定和教务系统记录为准。详见[免责声明](DISCLAIMER.md)。
 
-### 测试与打包
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-.\scripts\build.ps1
-```
-
-测试使用模拟认证、模拟响应和本地回环服务，不连接真实教务账号。构建脚本生成 `dist` 内的单文件程序、Windows 压缩包和 SHA-256 校验值。发布版未使用代码签名证书。若需验证下载内容，可用 `Get-FileHash` 计算压缩包的 SHA-256，与同一发布页的 `SHA256SUMS.txt` 比对。
-
-## 来源与许可
-
-沿用 [AGPL-3.0](LICENSE)。感谢原作者和贡献者。依赖 [GDUTMeow/gduter-py](https://github.com/GDUTMeow/gduter-py/tree/66472a86093785680e6abde75d3ca2d92eccc4b7) 完成统一认证。界面导航参考 [Apple 人机界面指南](https://developer.apple.com/design/human-interface-guidelines/sidebars)，图标使用 [Lucide](static/img/LUCIDE-LICENSE.txt)。第三方许可见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。
+沿用上游 [GNU AGPL v3.0](LICENSE)。再发布或提供修改版网络服务前，请阅读[源码提供与署名说明](NOTICE.md)。感谢上游作者、[gduter-py](https://github.com/GDUTMeow/gduter-py/tree/66472a86093785680e6abde75d3ca2d92eccc4b7) 和 [Lucide](static/img/LUCIDE-LICENSE.txt) 贡献者。另见[第三方许可](THIRD-PARTY.txt)。

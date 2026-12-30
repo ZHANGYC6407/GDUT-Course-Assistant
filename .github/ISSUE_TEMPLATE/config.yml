@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 私密报告安全漏洞
+    url: https://github.com/ZHANGYC6407/GDUT-Course-Assistant/security/advisories/new
+    about: 涉及凭据泄露、越权或未经确认的提交时，请走私密渠道。无需提供真实账号或会话。
+  - name: 查看常见问题
+    url: https://github.com/ZHANGYC6407/GDUT-Course-Assistant/blob/main/docs/guide.md
+    about: 查看安装、会话失效、定时任务与提交结果的处理方式。
