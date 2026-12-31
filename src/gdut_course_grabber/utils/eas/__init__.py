@@ -4,11 +4,16 @@
 """
 
 import asyncio
+import re
 import time
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from typing import Any
+from urllib.parse import urlsplit
 
-from gduter.client import AcademicAffairsOfficeClient, LoginClient
+import httpx
+from gduter.client import AcademicAffairsOfficeClient, LoginClient as BaseLoginClient
+from gduter.utils import encrypt_password, get_salt_and_execution_from_html
 from gduter.exception import AcademicLoginError, LoginError
 from httpx import AsyncClient, Cookies, HTTPError, Response
 from pydantic import TypeAdapter, ValidationError
@@ -137,15 +142,113 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+class _PageText(HTMLParser):
+    """Ignore placeholders, inline scripts and inactive template expressions."""
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.skip = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("style", "script"):
+            self.skip = True
+
+    def handle_endtag(self, tag):
+        if tag in ("style", "script"):
+            self.skip = False
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.parts.append(re.sub(r"\{\{.*?\}\}", "", data, flags=re.S))
+
+
+def _needs_verification(message: str) -> bool:
+    return any(text in message for text in (
+        "请输入短信验证码", "请输入验证码", "请完成安全验证", "请完成滑块验证",
+        "验证码不正确", "验证码错误", "请先完成验证", "请进行二次认证",
+    ))
+
+
 def _check_challenge(resp: Response) -> None:
-    """Stop before following an interactive challenge during academic SSO."""
-    location = resp.headers.get("location", "").lower()
-    if resp.is_redirect and any(s in location for s in ("verify", "captcha")):
-        raise VerifyNeeded("需要在教务系统完成人工验证")
-    if resp.is_success:
-        resp.read()
-        if "请输入短信验证码" in resp.text[:4096] or "请输入验证码" in resp.text[:4096]:
-            raise VerifyNeeded("需要在教务系统完成人工验证")
+    if resp.is_redirect:
+        path = urlsplit(resp.headers.get("location", "")).path.lower()
+        if "captcha" in path or "verify" in path:
+            raise VerifyNeeded("学校要求人工验证，请在教务系统完成验证")
+        return
+    if resp.status_code >= 500:
+        return
+    resp.read()
+    body = resp.text.lstrip()
+    if body.startswith(("[", "{")):
+        return  # JSON status fields are handled by _validate.
+    parser = _PageText()
+    parser.feed(body)
+    parser.close()
+    if _needs_verification("".join(parser.parts)) or re.search(
+        r"""\b(?:var|let|const)\s+needCaptcha\s*=\s*["']?true\b""", body, re.I
+    ):
+        raise VerifyNeeded("学校要求人工验证，请在教务系统完成验证")
+
+
+_TIMEOUT = httpx.Timeout(20, connect=15)
+
+
+def _network_message(exc: HTTPError, stage: str) -> str:
+    if isinstance(exc, httpx.ConnectTimeout):
+        return f"{stage}连接超时，请检查网络或代理设置"
+    if isinstance(exc, httpx.TimeoutException):
+        return f"{stage}响应超时，请稍后重试"
+    if isinstance(exc, httpx.ProxyError):
+        return f"{stage}代理连接失败，请检查代理设置"
+    if isinstance(exc, httpx.ConnectError) and "CERTIFICATE_VERIFY_FAILED" in str(exc):
+        return f"{stage}证书校验失败，请检查系统时间和证书"
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"{stage}暂不可用（HTTP {exc.response.status_code}）"
+    return f"{stage}连接失败，请检查网络后重试"
+
+
+class LoginClient(BaseLoginClient):
+    """Keep the same client throughout login and send fields in the form body."""
+
+    def login(self, username: str, password: str) -> None:
+        client = self.client
+        client.timeout = _TIMEOUT
+        client.event_hooks["response"].append(_check_challenge)
+        # Only retry opening the public form. Never replay a credential POST.
+        try:
+            page = client.get(self.AUTH_URL)
+        except httpx.ConnectTimeout:
+            page = client.get(self.AUTH_URL)
+        page.raise_for_status()
+        if page.url.host != "authserver.gdut.edu.cn" or page.url.scheme != "https":
+            raise SessionError("统一认证页面地址异常，请检查网络")
+        salt, execution = get_salt_and_execution_from_html(page.text)
+        if not salt or not execution:
+            raise SessionError("统一认证页面不完整，请稍后重试")
+        response = client.post(
+            self.AUTH_URL,
+            data={
+                "username": username,
+                "password": encrypt_password(password, salt.encode()),
+                "execution": execution,
+                "captcha": "",
+                "cllt": "userNameLogin",
+                "dllt": "generalLogin",
+                "lt": "",
+                "_eventId": "submit",
+            },
+            follow_redirects=False,
+        )
+        if response.status_code in (301, 302, 303):
+            target = response.url.join(response.headers.get("location", ""))
+            if target.scheme != "https" or target.host != "authserver.gdut.edu.cn":
+                raise SessionError("统一认证跳转异常，请通过学校官网检查登录")
+            response = client.get(target)
+        if response.status_code in (401, 403) or "pwdEncryptSalt" in response.text:
+            raise AuthorizationFailed("统一认证未通过，请核对学号、密码或在学校官网查看验证要求")
+        response.raise_for_status()
+        self.is_logged_in = True
 
 
 class EasClient:
@@ -181,31 +284,30 @@ class EasClient:
         self._status.update(state=state, message=str(exc), checked_at=_now())
 
     def _authenticate(self) -> Cookies:
-        # gduter-py replaces portal.client during login. Only publish the new cookie
-        # jar once both login steps finish, even if the waiting task was cancelled.
         portal = LoginClient()
-        original = portal.client
+        stage = "统一认证"
         try:
             portal.login(self._account.username, self._account.password.get_secret_value())
+            stage = "教务系统登录"
             academic = AcademicAffairsOfficeClient(portal)
             # gduter's liveness check otherwise treats an SMS challenge as a
             # stale login, then requests a new SSO ticket automatically.
-            academic.client.event_hooks["response"].append(_check_challenge)
+            hooks = academic.client.event_hooks["response"]
+            if _check_challenge not in hooks:
+                hooks.append(_check_challenge)
             academic.login()
             return Cookies(academic.client.cookies)
-        except VerifyNeeded:
+        except (VerifyNeeded, AuthorizationFailed, SessionError):
             raise
         except (LoginError, AcademicLoginError) as exc:
             if "验证码" in str(exc) or "captcha" in str(exc).lower():
                 raise VerifyNeeded("需要在教务系统完成人工验证") from None
             raise AuthorizationFailed("认证失败，请检查账号或手动登录") from None
-        except HTTPError:
-            raise SessionError("认证服务连接失败，请检查网络后重试") from None
+        except HTTPError as exc:
+            raise SessionError(_network_message(exc, stage)) from None
         except Exception:
             raise SessionError("无法完成统一认证，请检查认证服务") from None
         finally:
-            if original is not portal.client:
-                original.close()
             portal.client.close()
 
     @staticmethod
@@ -224,7 +326,7 @@ class EasClient:
                 value for key in ("message", "msg", "error", "reason")
                 if isinstance(obj, dict) and isinstance(value := obj.get(key), str)
             )
-            if "请输入验证码" in body or "请输入短信验证码" in body:
+            if _needs_verification(body):
                 raise VerifyNeeded("需要在教务系统完成人工验证")
         elif body or resp.is_redirect:
             _check_challenge(resp)
@@ -254,7 +356,7 @@ class EasClient:
             headers=_BASE_HEADER,
             cookies=self._cookies,
             follow_redirects=False,
-            timeout=12,
+            timeout=_TIMEOUT,
         ) as client:
             try:
                 resp = await client.request(
@@ -263,8 +365,8 @@ class EasClient:
                     headers={"Referer": _BASE_URL + referer},
                     data=data,
                 )
-            except HTTPError:
-                raise SessionError("连接教务系统失败，请检查网络后重试") from None
+            except HTTPError as exc:
+                raise SessionError(_network_message(exc, "教务系统")) from None
             # Preserve server-issued cookie changes, including rotation and deletion.
             self._cookies = Cookies(client.cookies)
             self._validate(resp)

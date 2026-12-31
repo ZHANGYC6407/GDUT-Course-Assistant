@@ -187,10 +187,9 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         portal.client.close.assert_called_once()
         self.assertFalse(self.requests)
 
-    async def test_sso_cookies_are_used_after_login_client_is_swapped(self):
+    async def test_sso_cookies_are_used_after_portal_login(self):
         client = eas.EasClient(Account(username="demo-user", password="demo-password"))
         portal = MagicMock()
-        initial_client = portal.client
         authenticated_client = httpx.Client(transport=httpx.MockTransport(self.respond))
 
         def login(username, password):
@@ -211,7 +210,6 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(eas, "LoginClient", return_value=portal):
             self.assertEqual((await client.preflight())["state"], "valid")
         self.assertTrue(authenticated_client.is_closed)
-        initial_client.close.assert_called_once()
         self.assertEqual(self.requests[-1].headers["cookie"], "JSESSIONID=renewed")
         self.assertEqual(portal.login.call_count, 1)
 
@@ -241,3 +239,54 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.responses.append(httpx.Response(200, json={"rows": [{"kcmc": "请重新登录"}]}))
         self.assertEqual((await self.client.preflight())["state"], "valid")
         self.assertEqual(self.login.call_count, 1)
+
+    async def test_school_login_templates_do_not_trigger_false_challenges(self):
+        client = eas.EasClient(eas.Account(username="fixture", password="test-only"))
+        login = eas.LoginClient()
+        login.client.close()
+        login.client = httpx.Client(transport=httpx.MockTransport(self.respond), follow_redirects=True)
+        form = """<form><input id="pwdEncryptSalt" value="1234567890abcdef">
+            <input name="execution" value="demo"><input placeholder="请输入短信验证码">
+            <script>var needCaptcha = ""; layer.msg('请输入验证码');</script></form>"""
+        landing = """<input placeholder="请输入验证码"><div>{{j_captcha==""?"请输入验证码":""}}</div>
+            <a>使用统一认证中心登录</a><script>layer.msg('请输入短信验证码！')</script>"""
+        self.responses.extend([
+            httpx.ConnectTimeout("temporary"),
+            httpx.Response(200, text=form),
+            httpx.Response(302, headers={"Location": "/portal"}),
+            httpx.Response(200, text="ok"),
+            httpx.Response(200, text=landing),
+            httpx.Response(200, text='<a href="/new/logout">注销</a>',
+                           headers={"Set-Cookie": "JSESSIONID=updated; Domain=.gdut.edu.cn; Path=/"}),
+            self.valid(),
+        ])
+        with patch.object(eas, "LoginClient", return_value=login):
+            self.assertEqual((await client.preflight())["state"], "valid")
+        self.assertEqual(self.requests[-1].headers["cookie"], "JSESSIONID=updated")
+        posts = [r for r in self.requests if r.method == "POST" and r.url.host == "authserver.gdut.edu.cn"]
+        self.assertEqual(len(posts), 1)
+        self.assertFalse(posts[0].url.query)
+        self.assertNotIn(b"test-only", posts[0].content)
+        self.assertIn(b"username=fixture", posts[0].content)
+        self.assertEqual(self.requests[0].extensions["timeout"]["connect"], 15)
+        with self.assertRaises(eas.AuthorizationFailed):
+            eas.EasClient._validate(httpx.Response(200, text=landing))
+
+    async def test_verified_challenge_is_not_retried(self):
+        for body in ('<div>请输入短信验证码</div>', '<script>var needCaptcha = "true";</script>',
+                     '<p>请输入<b>验证码</b></p>'):
+            with self.assertRaises(eas.VerifyNeeded):
+                eas._check_challenge(httpx.Response(200, text=body))
+
+    async def test_credentials_never_replayed_after_timeout(self):
+        login = eas.LoginClient()
+        login.client.close()
+        login.client = httpx.Client(transport=httpx.MockTransport(self.respond))
+        form = '<input id="pwdEncryptSalt" value="1234567890abcdef"><input name="execution" value="x">'
+        self.responses.extend([httpx.Response(200, text=form), httpx.ReadTimeout("secret")])
+        client = eas.EasClient(eas.Account(username="test", password="test-only"))
+        with patch.object(eas, "LoginClient", return_value=login):
+            with self.assertRaisesRegex(eas.SessionError, "统一认证响应超时"):
+                await client.preflight()
+        self.assertEqual([r.method for r in self.requests], ["GET", "POST"])
+        self.assertNotIn("secret", str(client.session_status))
