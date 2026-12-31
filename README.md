@@ -2,7 +2,15 @@
   <img src="static/img/mark.svg" width="76" alt="">
 </p>
 <h1 align="center">课序 · GDUT Course Assistant</h1>
-<p align="center">广东工业大学选课助手 · 非官方社区版 · Windows x64</p>
+<p align="center">广东工业大学选课助手 · 非官方社区版</p>
+
+<p align="center">
+  <a href="docs/verification.md"><img src="https://img.shields.io/github/checks-status/ZHANGYC6407/GDUT-Course-Assistant/v4.0.1?label=Build%20%26%20Release&amp;logo=github&amp;logoColor=white" alt="Build &amp; Release · v4.0.1"></a>
+  <a href="docs/guide.md"><img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4" alt="Platform · Windows 10/11 x64"></a>
+  <a href="https://github.com/ZHANGYC6407/GDUT-Course-Assistant/releases/latest"><img src="https://img.shields.io/github/v/release/ZHANGYC6407/GDUT-Course-Assistant?label=release&amp;color=219653" alt="最新发布版本"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-0078D4" alt="License · AGPL-3.0"></a>
+  <a href="PRIVACY.md"><img src="https://img.shields.io/badge/Privacy-%E4%B8%8D%E5%AD%98%E5%82%A8%E6%98%8E%E6%96%87%E5%AF%86%E7%A0%81-171e30" alt="Privacy · 不存储明文密码"></a>
+</p>
 
 <p align="center">
   <a href="https://github.com/ZHANGYC6407/GDUT-Course-Assistant/releases/latest"><strong>下载最新版</strong></a>　·　
