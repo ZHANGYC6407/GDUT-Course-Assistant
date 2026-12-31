@@ -1,6 +1,6 @@
 [project]
 name = "gdut-course-assistant"
-version = "4.0.0"
+version = "4.0.1"
 description = "课序 · 基于 GDUTCourseGrabber v3.5.1 的独立社区版"
 authors = [
     { name = "Ricky8955555", email = "rkmiao@duck.com" },

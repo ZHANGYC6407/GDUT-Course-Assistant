@@ -21,9 +21,11 @@
 
 ![课序首页，显示选课清单、会话检查结果和定时任务](docs/overview.png)
 
+**v4.0.1** 修复普通登录页误报验证码的问题。遇到真正的人工验证时，请通过学校网页办理。
+
 ## 第一次使用
 
-1. **下载并解压。** 在 [v4.0.0 发布页](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/releases/tag/v4.0.0) 下载文件名以 `Windows-x64.zip` 结尾的压缩包。[核对 SHA-256](docs/guide.md#下载与校验) 后解压到新目录，双击 `GDUTCourseAssistant.exe`。
+1. **下载并解压。** 在 [v4.0.1 发布页](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/releases/tag/v4.0.1) 下载文件名以 `Windows-x64.zip` 结尾的压缩包。[核对 SHA-256](docs/guide.md#下载与校验) 后解压到新目录，双击 `GDUTCourseAssistant.exe`。
 2. **登录并核对课程。** 保留控制台窗口，在本机页面登录学校统一认证账号。搜索课程，点击名称查看上课安排，核对课程编号、教师和时间后加入清单。无需手动填写 Cookie。
 3. **保存再启动。** 在“选课清单”里创建任务。保存后到“定时任务”点击“启动”，再次核对账号、课程和本机时间。手动任务在确认后立即检查登录并尝试提交。
 4. **核对结果。** 查看每门课的处理结果，并到教务系统确认最终课表。若显示“结果待确认”，先查课表，再决定是否重置。
@@ -42,7 +44,7 @@
 | 连接超时 | 检查网络。仅凭超时无法判断 `JSESSIONID` 是否过期。 |
 | 结果待确认 | 核对教务课表，避免重复提交。 |
 
-v4.0.0 已完成离线测试和 Windows 打包自检，尚未使用真实教务账号验证隔夜续期或实际选课。请保持电脑唤醒、联网，并预留手动处理时间。详见[定时、重试与常见问题](docs/guide.md)。
+v4.0.1 已完成离线测试和 Windows 打包自检，尚未使用真实教务账号验证隔夜续期或实际选课。请保持电脑唤醒、联网，并预留手动处理时间。详见[定时、重试与常见问题](docs/guide.md)。
 
 ## 隐私与反馈
 
@@ -50,7 +52,7 @@ v4.0.0 已完成离线测试和 Windows 打包自检，尚未使用真实教务�
 
 - [反馈普通问题或功能建议](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/issues/new/choose) · 只提供脱敏信息，切勿上传学号、Cookie、请求地址或完整日志。
 - [私密报告安全漏洞](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/security/advisories/new) · 请先阅读[安全说明](SECURITY.md)。
-- [源码运行、测试和贡献](CONTRIBUTING.md) · [获取 v4.0.0 对应源码](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/tree/v4.0.0)
+- [源码运行、测试和贡献](CONTRIBUTING.md) · [获取 v4.0.1 对应源码](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/tree/v4.0.1)
 
 ## 免责声明与开源许可
 
