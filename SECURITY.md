@@ -6,7 +6,7 @@
 
 请使用 [GitHub 私密漏洞报告](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/security/advisories/new)。也可以进入仓库的 **Security → Report a vulnerability**。如果暂时无法使用该入口，请勿在公开 Issue 中发布漏洞细节。
 
-请提供以下内容，使用虚构账号和模拟响应即可。
+请提供以下内容，使用虚构账号和模拟响应即可。若问题与登录相关，只需说明出错阶段及脱敏后的提示，不要提供真实的认证页面源码。
 
 - 软件版本、操作系统、浏览器，以及从哪里下载。
 - 受影响的功能、预期行为和实际风险。
