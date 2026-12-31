@@ -1,3 +1,5 @@
+GDUT Course Assistant | Third-party licenses
+
 CPython 3.11.6
 
 A. HISTORY OF THE SOFTWARE

@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 root = Path(__file__).resolve().parent.parent
-licenses = ["CPython " + sys.version.split()[0], (Path(sys.base_prefix) / "LICENSE.txt").read_text("utf-8")]
+licenses = ["GDUT Course Assistant | Third-party licenses", "CPython " + sys.version.split()[0], (Path(sys.base_prefix) / "LICENSE.txt").read_text("utf-8")]
 for name in sorted("""annotated-types anyio certifi click colorama dnspython email-validator
 fastapi gduter-py h11 httpcore httpx idna packaging pycryptodome pydantic pydantic_core
 starlette typing-inspection typing_extensions uvicorn""".split()):
