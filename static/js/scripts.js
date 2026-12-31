@@ -86,6 +86,9 @@ const toast = (text) => {
 };
 function showError(e) {
   toast(e.message || '操作未能完成');
+  if (dialog.open && e.message?.includes('人工验证')) {
+    $('#alert').append('。浏览器与助手的会话独立，若仍提示验证，请改用学校网页办理。');
+  }
 }
 async function api(path, method = 'GET', data) {
   let response;
@@ -325,8 +328,9 @@ function showLogin() {
     `<form class="stack" id="login" autocomplete="off">
     <label>学号<input required maxlength="64" name="username" placeholder="请输入学号" autocapitalize="off" spellcheck="false" autofocus></label>
     <label>统一认证密码<input type="password" autocomplete="off" name="password" required maxlength="256" placeholder="请输入密码"></label>
-    <p class="instructions">账号和密码仅在本机程序运行期间使用，供统一认证和会话续期。关闭程序即清除。登录时会读取课程列表进行验证。</p>
-    <button class="primary">登录并检查会话</button></form>`,
+    <p class="instructions">凭据仅保留在本机助手运行期间，用于登录和续期。</p>
+    <button class="primary">登录并检查会话</button></form>
+    <a href="https://jxfw.gdut.edu.cn/" rel="noopener noreferrer" target="_blank">打开学校教务系统 ↗</a>`,
   );
 }
 function showAccounts() {
@@ -339,10 +343,10 @@ function showAccounts() {
 function showAbout() {
   modal(
     '关于课序',
-    `<div class="summary"><img width="52" alt="" src="/img/mark.svg"><div><strong>课序 4.0.0</strong><small>GDUT 选课助手 · 独立社区版</small></div></div>
+    `<div class="summary"><img width="52" alt="" src="/img/mark.svg"><div><strong>课序 4.0.1</strong><small>GDUT 选课助手 · 独立社区版</small></div></div>
    <p>本版由 <a target="_blank" rel="noopener" href="https://github.com/GDUTMeow/gdut-course-grabber/tree/v3.5.1">GDUTMeow / gdut-course-grabber v3.5.1</a> 修改而来。感谢原作者及所有贡献者。</p>
    <p>加入全新界面、会话自动续期和任务预检。请遵守学校选课规则，最终结果以教务系统为准。</p>
-   <a href="${repo}/tree/v4.0.0" target="_blank" rel="noopener">获取本版源代码 · AGPL-3.0 ↗</a>`,
+   <a href="${repo}/tree/v4.0.1" target="_blank" rel="noopener">获取本版源代码 · AGPL-3.0 ↗</a>`,
   );
 }
 let confirmed;
