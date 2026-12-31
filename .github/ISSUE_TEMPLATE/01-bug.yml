@@ -11,16 +11,17 @@ body:
     id: version
     attributes:
       label: 软件版本和运行环境
-      placeholder: 例如 v4.0.0，Windows 11 x64，Edge，发布页下载的 EXE
+      placeholder: 例如 v4.0.1，Windows 11 x64，Edge，发布页下载的 EXE
     validations:
       required: true
   - type: dropdown
     id: feature
     attributes:
-      label: 出错环节
+      label: 出错环节（请区分统一认证与教务登录）
       options:
         - 下载或启动
-        - 登录或会话检查
+        - 统一认证
+        - 教务登录或会话检查
         - 课程浏览和清单
         - 定时任务
         - 其他

@@ -37,6 +37,6 @@ $env:PYTHONPATH = "src"
 
 ## 提交变更
 
-一个 Pull Request 尽量聚焦一个问题。写明改动原因、影响范围、验证结果和未验证的部分。界面改动可附脱敏截图。
+提交标题请简短，细节放在正文中。一个 Pull Request 尽量聚焦一个问题。写明改动原因、影响范围、验证结果和未验证的部分。界面改动可附脱敏截图。
 
 课序基于 [GDUTMeow/gdut-course-grabber v3.5.1](https://github.com/GDUTMeow/gdut-course-grabber/tree/v3.5.1) 修改，沿用 [AGPL-3.0](LICENSE)。请保留[原作者署名](NOTICE.md)，确认有权按项目许可提交贡献。引入第三方代码、字体或图标时，请注明来源及许可。
