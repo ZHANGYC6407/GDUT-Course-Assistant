@@ -1,15 +1,15 @@
-# 课序 4.0.0 使用指南
+# 课序 4.0.1 使用指南
 
-[下载 Windows x64 版](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/releases/tag/v4.0.0) · [免责声明](../DISCLAIMER.md) · [隐私说明](../PRIVACY.md)
+[下载 Windows x64 版](https://github.com/ZHANGYC6407/GDUT-Course-Assistant/releases/tag/v4.0.1) · [免责声明](../DISCLAIMER.md) · [隐私说明](../PRIVACY.md)
 
 ## 下载与校验
 
-在发布页的 **Assets** 中下载 `GDUT-Course-Assistant-v4.0.0-Windows-x64.zip` 和 `SHA256SUMS.txt`。GitHub 自动生成的 `Source code` 压缩包供开发者使用，不包含编译好的 Windows 程序。
+在发布页的 **Assets** 中下载 `GDUT-Course-Assistant-v4.0.1-Windows-x64.zip` 和 `SHA256SUMS.txt`。GitHub 自动生成的 `Source code` 压缩包供开发者使用，不包含编译好的 Windows 程序。
 
 本版没有代码签名证书。请核对仓库所有者为 `ZHANGYC6407`，在下载目录打开 PowerShell，执行以下命令。
 
 ```powershell
-$zip = 'GDUT-Course-Assistant-v4.0.0-Windows-x64.zip'
+$zip = 'GDUT-Course-Assistant-v4.0.1-Windows-x64.zip'
 $expected = ((Get-Content -LiteralPath '.\SHA256SUMS.txt' -First 1) -split '\s+')[0]
 (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -eq $expected
 ```
@@ -61,7 +61,7 @@ $expected = ((Get-Content -LiteralPath '.\SHA256SUMS.txt' -First 1) -split '\s+'
 | --- | --- |
 | 检查通过，仍提示“当前不是选课时间” | 核对学校的选课批次、本人资格与电脑时间。该提示本身无法判断旧会话是否过期 |
 | 连接超时 | 检查网络。若超时发生在提交阶段，请先核对教务记录 |
-| 需要人工验证或登录失败 | 暂停操作，按学校要求完成认证。检查会话后再决定是否重新启动 |
+| 需要人工验证或登录失败 | 请点登录窗口的“打开学校教务系统”。网页和助手会话独立，若仍需验证，请直接在学校网页办理 |
 | 已错过计划时间 | 程序在开始前发现已晚于计划时间超过 1 分钟时会停止启动。按当期安排重新设置 |
 | 结果待确认 | 不要立刻重置或重复提交。先查看正式课表，必要时联系教务部门 |
 | 浏览器页面显示断开 | 查看控制台是否仍在运行，使用控制台当前地址重新打开。重启程序不会恢复旧任务 |
