@@ -10,8 +10,8 @@ if ($LASTEXITCODE -ne 0) { throw "Licenses missing" }
 if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
 & .\dist\GDUTCourseAssistant.exe --self-test
 if ($LASTEXITCODE -ne 0) { throw 'Offline self test failed' }
-$zip = '.\dist\GDUT-Course-Assistant-v4.0.0-Windows-x64.zip'
-Compress-Archive -LiteralPath '.\dist\GDUTCourseAssistant.exe','.\README.md','.\LICENSE','.\NOTICE.md','.\static\img\LUCIDE-LICENSE.txt','.\THIRD-PARTY.txt' -DestinationPath $zip -Force
+$zip = '.\dist\GDUT-Course-Assistant-v4.0.1-Windows-x64.zip'
+Compress-Archive -LiteralPath '.\dist\GDUTCourseAssistant.exe','.\README.md','.\LICENSE','.\NOTICE.md','.\DISCLAIMER.md','.\PRIVACY.md','.\SECURITY.md','.\static\img\LUCIDE-LICENSE.txt','.\THIRD-PARTY.txt' -DestinationPath $zip -Force
 $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
 "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii '.\dist\SHA256SUMS.txt'
 Write-Host "Built $zip"

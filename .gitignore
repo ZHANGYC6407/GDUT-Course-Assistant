@@ -186,7 +186,7 @@ uv.lock
 # Openapi docs
 openapi.json
 
-# MacOS Shit
+# macOS
 *.DS_Store
 
 # Local account and runtime state
@@ -195,4 +195,9 @@ grabber.json
 logs/
 *.har
 *.cookies
+*.exe
+*.pcap
+*.pcapng
+.env.*
+!.env.example
 *.zip
